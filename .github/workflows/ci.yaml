@@ -84,6 +84,7 @@ jobs:
           - esp32-s3-idf
           - esp32-arduino
           - esp8266-arduino
+          - nrf52-xiao
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
