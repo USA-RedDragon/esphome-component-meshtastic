@@ -133,7 +133,7 @@ meshtastic:
         psk: Uw==             # 1-byte index (default key, last byte bumped)
       - name: Cleartext
         psk: none             # no encryption
-      - name: packet_transport        # dedicated PSK channel for the packet_transport tunnel below
+      - name: transport              # dedicated PSK channel for the packet_transport tunnel below
         psk: F5CAiGQ2EUBk/I/GCBeBJQYgz0j0ji0bf87B1l7HjEQ=
     on_packet:
       # Raw escape hatch: fires for every decoded packet.
@@ -170,7 +170,7 @@ meshtastic:
           args: ['from', 'metrics.ch1_voltage', 'metrics.ch1_current']
     on_local_stats:
       - logger.log:
-          format: "LocalStats !%08x: chUtil=%.1f%% txq=%u online=%u"
+          format: "LocalStats !%08x: chUtil=%.1f pct txq=%u online=%u"
           args: ['from', 'metrics.channel_utilization', 'metrics.num_packets_tx', 'metrics.num_online_nodes']
     on_health_metrics:
       - logger.log:
@@ -244,6 +244,7 @@ sensor:
     provider: remote-node       # the other node's `esphome: name:`
     remote_id: gps_alt          # the sensor id that node shares
     name: "Remote node altitude"
+    internal: false
     unit_of_measurement: m
 
 text_sensor:
@@ -359,11 +360,11 @@ interval:
           precision_bits: 32      # < 32 coarsens our location
 
 # packet_transport: an ESPHome <-> ESPHome data tunnel over the mesh, riding PRIVATE_APP packets on the
-# channel "packet_transport" defined above.
+# channel "transport" defined above.
 packet_transport:
   - platform: meshtastic
     meshtastic_id: id_meshtastic
-    channel: packet_transport
+    channel: transport
     update_interval: 60s
     sensors:
       - gps_alt
