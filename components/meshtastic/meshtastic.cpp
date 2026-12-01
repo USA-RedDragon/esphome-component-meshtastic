@@ -301,8 +301,9 @@ void Meshtastic::dump_config() {
   if (this->channels_.empty())
     ESP_LOGW(TAG, "No channels configured; received packets cannot be decoded");
   for (const auto &kn : this->known_nodes_) {
-    ESP_LOGCONFIG(TAG, "  Known node !%08x \"%s\" (%s) key=%02x%02x%02x%02x...", (unsigned) kn.num, kn.long_name.c_str(),
-                  kn.short_name.c_str(), kn.public_key[0], kn.public_key[1], kn.public_key[2], kn.public_key[3]);
+    ESP_LOGCONFIG(TAG, "  Known node !%08x \"%s\" (%s) key=%02x%02x%02x%02x...", (unsigned) kn.num,
+                  kn.long_name.c_str(), kn.short_name.c_str(), kn.public_key[0], kn.public_key[1], kn.public_key[2],
+                  kn.public_key[3]);
   }
   ESP_LOGCONFIG(TAG, "  PKC (direct messages): %s",
                 this->has_keypair_

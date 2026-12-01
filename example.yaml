@@ -94,6 +94,13 @@ meshtastic:
     node_db_size: 100         # optional; per-platform default; 0 disables the node DB
     persist_node_db: true     # save/restore named nodes across reboot (false = RAM-only)
     request_unknown_node_info: false  # if true, ask heard-but-unknown peers for their NodeInfo (rate-limited)
+    known_nodes:              # optional; peers pre-seeded into the node DB at boot, pinned (never evicted)
+      - node_num: 0x12345678  # lets PKC direct messages to this peer work before any NodeInfo exchange
+        public_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="  # base64, 32 bytes (see `meshtastic --info`)
+        long_name: "Base station"  # optional
+        short_name: "BASE"        # optional
+        hw_model: HELTEC_V3       # optional
+        role: ROUTER              # optional; omitted keeps the stored role (CLIENT for new entries)
     udp:                      # optional Meshtastic-over-UDP LAN bridge (needs wifi/ethernet)
       address: 224.0.0.69
       port: 4403
