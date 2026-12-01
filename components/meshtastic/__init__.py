@@ -695,9 +695,16 @@ async def to_code(config):
             esp32.require_mbedtls_ecp()
     if CORE.using_zephyr:
         # crypto.cpp uses the PSA Crypto API on Zephyr (nRF Connect SDK nrf_security)
+        from esphome.components.nrf52.framework import include_west_project
         from esphome.components.zephyr import zephyr_add_prj_conf
+        from esphome.const import KEY_CORE, KEY_FRAMEWORK_VERSION
 
+        include_west_project("mbedtls")
+        if CORE.data[KEY_CORE][KEY_FRAMEWORK_VERSION] >= cv.Version(2, 7, 0):
+            include_west_project("oberon-psa-crypto")
         for opt in (
+            "NRF_SECURITY",
+            "MBEDTLS_PSA_CRYPTO_C",
             "PSA_WANT_KEY_TYPE_AES",
             "PSA_WANT_ALG_CTR",  # channel encryption
             "PSA_WANT_ALG_CCM",  # PKI direct messages
