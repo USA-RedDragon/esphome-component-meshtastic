@@ -444,7 +444,7 @@ def _expand_psk_index(idx):
     raise cv.Invalid(f"PSK index must be 0-255, got {idx}")
 
 
-def validate_psk(value):
+def _psk_bytes(value):
     if isinstance(value, int):
         return _expand_psk_index(value)
     if not isinstance(value, str):
@@ -475,6 +475,10 @@ def validate_psk(value):
     raise cv.Invalid("psk base64 must decode to 1, 16, or 32 bytes")
 
 
+def validate_psk(value):
+    return base64.b64encode(bytes(_psk_bytes(value))).decode()
+
+
 def validate_private_key(value):
     # Curve25519 private key: 32 raw bytes, given as base64
     value = cv.string_strict(value)
@@ -484,7 +488,7 @@ def validate_private_key(value):
         raise cv.Invalid("private_key must be base64")
     if len(raw) != 32:
         raise cv.Invalid(f"private_key must decode to 32 bytes, got {len(raw)}")
-    return list(raw)
+    return value
 
 
 def validate_public_key(value):
@@ -534,7 +538,7 @@ def validate_known_nodes(value):
 CHANNEL_SCHEMA = cv.Schema(
     {
         cv.Required(CONF_NAME): cv.All(cv.string, cv.Length(max=11)),
-        cv.Optional(CONF_PSK, default="default"): validate_psk,
+        cv.Optional(CONF_PSK, default="default"): cv.sensitive(validate_psk),
         cv.Optional(CONF_UPLINK, default=False): cv.boolean,
         cv.Optional(CONF_DOWNLINK, default=False): cv.boolean,
     }
@@ -597,7 +601,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_LONG_NAME): cv.All(cv.string, cv.Length(max=40)),
         cv.Optional(CONF_SHORT_NAME): cv.All(cv.string, cv.Length(max=4)),
         cv.Optional(CONF_NODE_NUM): cv.hex_uint32_t,
-        cv.Optional(CONF_PRIVATE_KEY): validate_private_key,  # else generated + persisted on first boot
+        cv.Optional(CONF_PRIVATE_KEY): cv.sensitive(validate_private_key),  # else generated + persisted on first boot
         cv.Optional(CONF_ROLE, default="CLIENT"): cv.enum(_enums.ROLES, upper=True),
         cv.Optional(CONF_HOP_LIMIT, default=3): cv.int_range(min=0, max=7),
         cv.Optional(CONF_NODE_INFO_INTERVAL, default="3h"): validate_node_info_interval,
@@ -684,7 +688,7 @@ async def to_code(config):
     if CONF_NODE_NUM in config:
         cg.add(var.set_node_num(config[CONF_NODE_NUM]))
     if CONF_PRIVATE_KEY in config:
-        cg.add(var.set_private_key(config[CONF_PRIVATE_KEY]))
+        cg.add(var.set_private_key(list(base64.b64decode(config[CONF_PRIVATE_KEY]))))
     cg.add(var.set_role(config[CONF_ROLE]))
     cg.add(var.set_hop_limit(config[CONF_HOP_LIMIT]))
     cg.add(var.set_node_info_interval(config[CONF_NODE_INFO_INTERVAL]))
@@ -727,7 +731,7 @@ async def to_code(config):
                 cg.add(var.add_remote_hw_binary_sensor(pin[CONF_GPIO], bs))
 
     for ch in config.get(CONF_CHANNELS, []):
-        cg.add(var.add_channel(ch[CONF_NAME], ch[CONF_PSK], ch[CONF_UPLINK], ch[CONF_DOWNLINK]))
+        cg.add(var.add_channel(ch[CONF_NAME], list(base64.b64decode(ch[CONF_PSK])), ch[CONF_UPLINK], ch[CONF_DOWNLINK]))
 
     for kn in config.get(CONF_KNOWN_NODES, []):
         cg.add(
