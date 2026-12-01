@@ -1,0 +1,59 @@
+esphome:
+  name: meshtastic-esp32-ard
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+packages:
+  common: !include common.yaml
+
+wifi:
+  ssid: ci-ssid
+  password: ci-password-123
+
+spi:
+  clk_pin: GPIO18
+  miso_pin: GPIO19
+  mosi_pin: GPIO23
+
+sx127x:
+  id: id_radio
+  cs_pin: GPIO5
+  rst_pin: GPIO14
+  dio0_pin: GPIO26
+  frequency: 906875000
+  modulation: LORA
+  pa_pin: BOOST
+  pa_power: 17
+  bandwidth: 250_0kHz
+  spreading_factor: 11
+  coding_rate: CR_4_5
+  preamble_size: 16
+  sync_value: 0x2B
+
+meshtastic:
+  - id: id_meshtastic
+    radio: id_radio
+    long_name: "CI node"
+    short_name: "CI"
+    node_num: 0xDEAD
+    channels:
+      - name: LongFast
+        psk: default
+        uplink: true
+        downlink: true
+      - name: Private
+        psk: 72+hNz2WKsLa5iESyBeYFRKMczH8ob3e5KE0gC+T7YQ=
+    on_text:
+      - logger.log:
+          format: "Text from !%08x (ch %s): %s"
+          args: ['from', 'channel.c_str()', 'text.c_str()']
+    on_position:
+      - logger.log:
+          format: "Position !%08x: %.6f, %.6f"
+          args: ['from', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7']
+    udp:
+      address: 224.0.0.69
+      port: 4403

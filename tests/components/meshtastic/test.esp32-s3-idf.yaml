@@ -1,0 +1,97 @@
+esphome:
+  name: meshtastic-s3-idf
+
+esp32:
+  board: seeed_xiao_esp32s3
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+packages:
+  common: !include common.yaml
+
+wifi:
+  ssid: ci-ssid
+  password: ci-password-123
+
+mqtt:
+  broker: 192.0.2.1
+
+spi:
+  clk_pin: GPIO7
+  miso_pin: GPIO8
+  mosi_pin: GPIO9
+
+sx126x:
+  id: id_radio
+  busy_pin: GPIO4
+  cs_pin: GPIO1
+  dio1_pin: GPIO5
+  rst_pin: GPIO2
+  frequency: 906875000
+  hw_version: sx1262
+  modulation: LORA
+  pa_power: 22
+  pa_ramp: 200us
+  rf_switch: true
+  rx_start: true
+  tcxo_delay: 5ms
+  tcxo_voltage: 1_8V
+  bandwidth: 250_0kHz
+  crc_enable: true
+  preamble_size: 16
+  spreading_factor: 11
+  coding_rate: CR_4_5
+  sync_value: [0x24, 0xb4]
+
+switch:
+  - platform: gpio
+    id: relay1
+    pin: GPIO10
+    name: "Relay 1"
+
+binary_sensor:
+  - platform: gpio
+    id: door1
+    pin: GPIO11
+    name: "Door 1"
+
+meshtastic:
+  - id: id_meshtastic
+    radio: id_radio
+    long_name: "CI node"
+    short_name: "CI"
+    node_num: 0xDEAD
+    channels:
+      - name: LongFast
+        psk: default
+        uplink: true
+        downlink: true
+      - name: Private
+        psk: 72+hNz2WKsLa5iESyBeYFRKMczH8ob3e5KE0gC+T7YQ=
+    on_text:
+      - logger.log:
+          format: "Text from !%08x (ch %s): %s"
+          args: ['from', 'channel.c_str()', 'text.c_str()']
+    on_position:
+      - logger.log:
+          format: "Position !%08x: %.6f, %.6f"
+          args: ['from', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7']
+    udp:
+      address: 224.0.0.69
+      port: 4403
+    mqtt:
+      root_topic: msh
+      region: US
+      json: true
+      map_reporting:
+        enabled: true
+        interval: 1h
+        position_precision: 14
+    remote_hardware:
+      channel: Private
+      pins:
+        - gpio: 0
+          switch: relay1
+        - gpio: 1
+          binary_sensor: door1

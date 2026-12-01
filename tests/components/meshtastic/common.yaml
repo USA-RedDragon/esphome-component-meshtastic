@@ -1,0 +1,29 @@
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [meshtastic]
+
+sensor:
+  - platform: meshtastic
+    meshtastic_id: id_meshtastic
+    nodes_online:
+      name: "Mesh nodes online"
+    rx_packets:
+      name: "Mesh packets received"
+
+text_sensor:
+  - platform: meshtastic
+    meshtastic_id: id_meshtastic
+    node_id:
+      name: "Mesh node id"
+
+button:
+  - platform: template
+    name: "Send text"
+    on_press:
+      - meshtastic.send_text:
+          text: "hello mesh"
+          channel: LongFast

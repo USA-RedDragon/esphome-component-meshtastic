@@ -1,0 +1,54 @@
+esphome:
+  name: meshtastic-esp8266
+
+esp8266:
+  board: d1_mini
+
+packages:
+  common: !include common.yaml
+
+wifi:
+  ssid: ci-ssid
+  password: ci-password-123
+
+spi:
+  clk_pin: GPIO14
+  miso_pin: GPIO12
+  mosi_pin: GPIO13
+
+sx127x:
+  id: id_radio
+  cs_pin: GPIO15
+  rst_pin: GPIO5
+  dio0_pin: GPIO4
+  frequency: 906875000
+  modulation: LORA
+  pa_pin: BOOST
+  pa_power: 17
+  bandwidth: 250_0kHz
+  spreading_factor: 11
+  coding_rate: CR_4_5
+  preamble_size: 16
+  sync_value: 0x2B
+
+meshtastic:
+  - id: id_meshtastic
+    radio: id_radio
+    long_name: "CI node"
+    short_name: "CI"
+    node_num: 0xDEAD
+    channels:
+      - name: LongFast
+        psk: default
+        uplink: true
+        downlink: true
+      - name: Private
+        psk: 72+hNz2WKsLa5iESyBeYFRKMczH8ob3e5KE0gC+T7YQ=
+    on_text:
+      - logger.log:
+          format: "Text from !%08x (ch %s): %s"
+          args: ['from', 'channel.c_str()', 'text.c_str()']
+    on_position:
+      - logger.log:
+          format: "Position !%08x: %.6f, %.6f"
+          args: ['from', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7']
