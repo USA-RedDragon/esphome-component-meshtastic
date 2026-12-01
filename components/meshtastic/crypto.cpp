@@ -96,8 +96,8 @@ bool aes_ctr(const uint8_t *key, size_t key_len, const uint8_t iv[16], const uin
     return false;
   // Multi-part API: the one-shot psa_cipher_encrypt() would generate its own IV.
   psa_cipher_operation_t op = PSA_CIPHER_OPERATION_INIT;
-  bool ok = psa_cipher_encrypt_setup(&op, id, PSA_ALG_CTR) == PSA_SUCCESS &&
-            psa_cipher_set_iv(&op, iv, 16) == PSA_SUCCESS;
+  bool ok =
+      psa_cipher_encrypt_setup(&op, id, PSA_ALG_CTR) == PSA_SUCCESS && psa_cipher_set_iv(&op, iv, 16) == PSA_SUCCESS;
   // Through a small bounce buffer, so in == out (in place) is safe regardless of the driver. A driver may
   // buffer part of a block and emit it later (or in finish), so input and output positions are tracked
   // separately; the output never runs ahead of the input already copied out, so in-place stays safe.
@@ -171,8 +171,7 @@ bool x25519_shared(const uint8_t private_key[32], const uint8_t public_key[32], 
                    clamped, sizeof(clamped), &id))
     return false;
   size_t olen = 0;
-  bool ok = psa_raw_key_agreement(PSA_ALG_ECDH, id, public_key, 32, shared_out, 32, &olen) == PSA_SUCCESS &&
-            olen == 32;
+  bool ok = psa_raw_key_agreement(PSA_ALG_ECDH, id, public_key, 32, shared_out, 32, &olen) == PSA_SUCCESS && olen == 32;
   psa_destroy_key(id);
   memset(clamped, 0, sizeof(clamped));
   return ok;
