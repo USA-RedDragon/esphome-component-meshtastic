@@ -675,6 +675,14 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
     cg.add_library("nanopb/Nanopb", "0.4.91")
+    if CORE.is_esp32:
+        from esphome.components import esp32
+
+        # ESPHome 2026.11 trims mbedTLS; PKI direct messages need AES-CCM and X25519.
+        if hasattr(esp32, "require_mbedtls_tls_extras"):
+            esp32.require_mbedtls_tls_extras(["CONFIG_MBEDTLS_CCM_C"])
+        if hasattr(esp32, "require_mbedtls_ecp"):
+            esp32.require_mbedtls_ecp()
 
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
