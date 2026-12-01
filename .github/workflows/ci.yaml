@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: "${{ github.workflow }} @ ${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  ESPHOME_VERSION: "2026.7.3"
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install linters
+        run: pip install 'ruff==0.11.6' 'clang-format==23.1.1'
+
+      - run: make lint
+
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Validate example.yaml against the local component
+        run: |
+          sed 's#^  - source: github://.*#  - source:\n      type: local\n      path: components#' example.yaml > ci-example.yaml
+          cat > secrets.yaml <<'SECRETS'
+          api_encryption_key: "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
+          ota_password: ci-ota-password
+          wifi_ssid: ci-ssid
+          wifi_password: ci-password-123
+          mqtt_broker: 192.0.2.1
+          mqtt_username: ci
+          mqtt_password: ci-mqtt-password
+          SECRETS
+          esphome config ci-example.yaml > /dev/null
+
+      - name: Validate test configs
+        run: |
+          for f in tests/components/meshtastic/test.*.yaml; do
+            echo "::group::$f"
+            esphome config "$f" > /dev/null
+            echo "::endgroup::"
+          done
+
+  compile:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - esp32-s3-idf
+          - esp32-arduino
+          - esp8266-arduino
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install ESPHome
+        run: pip install "esphome==${ESPHOME_VERSION}"
+
+      - name: Cache PlatformIO and build directory
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.platformio
+            tests/components/meshtastic/.esphome
+          key: compile-${{ matrix.config }}-${{ env.ESPHOME_VERSION }}-${{ hashFiles(format('tests/components/meshtastic/test.{0}.yaml', matrix.config), 'tests/components/meshtastic/common.yaml') }}
+          restore-keys: |
+            compile-${{ matrix.config }}-${{ env.ESPHOME_VERSION }}-
+
+      - name: Compile
+        run: esphome compile "tests/components/meshtastic/test.${{ matrix.config }}.yaml"

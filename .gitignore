@@ -1,4 +1,5 @@
-/.esphome/
+.esphome/
 __pycache__/
 /secrets.yaml
 device*.yaml
+/ci-example.yaml
