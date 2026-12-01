@@ -1,0 +1,56 @@
+esphome:
+  name: meshtastic-nrf52
+
+nrf52:
+  board: xiao_ble
+
+logger:
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [meshtastic]
+
+spi:
+  clk_pin: P1.13
+  miso_pin: P1.14
+  mosi_pin: P1.15
+
+sx126x:
+  id: id_radio
+  cs_pin: P0.04
+  dio1_pin: P0.03
+  busy_pin: P0.29
+  rst_pin: P0.28
+  hw_version: sx1262
+  frequency: 906875000
+  modulation: LORA
+  pa_power: 22
+  rf_switch: true
+  rx_start: true
+  tcxo_voltage: 1_8V
+  tcxo_delay: 5ms
+  bandwidth: 250_0kHz
+  spreading_factor: 11
+  coding_rate: CR_4_5
+  preamble_size: 16
+  sync_value: [0x24, 0xb4]
+  crc_enable: true
+
+meshtastic:
+  - id: id_meshtastic
+    radio: id_radio
+    long_name: "CI node"
+    short_name: "CI"
+    node_num: 0xDEAD
+    private_key: "oBzVdYqJ2XvHtXOcUcNKFNdhDAGTBaJb1YlxE6iO8kw="
+    channels:
+      - name: LongFast
+        psk: default
+      - name: Private
+        psk: 72+hNz2WKsLa5iESyBeYFRKMczH8ob3e5KE0gC+T7YQ=
+    on_text:
+      - logger.log:
+          format: "Text from !%08x (ch %s): %s"
+          args: ['from', 'channel.c_str()', 'text.c_str()']
