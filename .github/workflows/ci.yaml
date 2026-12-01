@@ -15,7 +15,8 @@ permissions:
   contents: read
 
 env:
-  ESPHOME_VERSION: "2026.7.3"
+  # renovate: datasource=pypi versioning=pep440 depName=esphome
+  ESPHOME_VERSION: 2026.11.1
 
 jobs:
   lint:
