@@ -98,22 +98,25 @@ bool aes_ctr(const uint8_t *key, size_t key_len, const uint8_t iv[16], const uin
   psa_cipher_operation_t op = PSA_CIPHER_OPERATION_INIT;
   bool ok =
       psa_cipher_encrypt_setup(&op, id, PSA_ALG_CTR) == PSA_SUCCESS && psa_cipher_set_iv(&op, iv, 16) == PSA_SUCCESS;
-  // Through a small bounce buffer, so in == out (in place) is safe regardless of the driver. A driver may
-  // buffer part of a block and emit it later (or in finish), so input and output positions are tracked
-  // separately; the output never runs ahead of the input already copied out, so in-place stays safe.
+  // Input and output both go through bounce buffers so in == out is safe: PSA may use the whole output
+  // buffer it is given as scratch, and a driver may buffer part of a block and emit it later or in finish.
   uint8_t chunk[64];
+  uint8_t ochunk[sizeof(chunk) + 16];
   size_t in_done = 0, out_done = 0;
   while (ok && in_done < len) {
     size_t n = len - in_done < sizeof(chunk) ? len - in_done : sizeof(chunk);
     memcpy(chunk, in + in_done, n);
     size_t olen = 0;
-    ok = psa_cipher_update(&op, chunk, n, out + out_done, len - out_done, &olen) == PSA_SUCCESS &&
-         olen <= len - out_done;
+    ok = psa_cipher_update(&op, chunk, n, ochunk, sizeof(ochunk), &olen) == PSA_SUCCESS && olen <= len - out_done;
+    if (ok)
+      memcpy(out + out_done, ochunk, olen);
     in_done += n;
     out_done += olen;
   }
   size_t flen = 0;
-  ok = ok && psa_cipher_finish(&op, out + out_done, len - out_done, &flen) == PSA_SUCCESS;
+  ok = ok && psa_cipher_finish(&op, ochunk, sizeof(ochunk), &flen) == PSA_SUCCESS && flen <= len - out_done;
+  if (ok)
+    memcpy(out + out_done, ochunk, flen);
   out_done += flen;
   ok = ok && out_done == len;
   if (!ok)
