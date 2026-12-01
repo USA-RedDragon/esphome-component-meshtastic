@@ -207,18 +207,18 @@ bool x25519_shared(const uint8_t private_key[32], const uint8_t public_key[32], 
 #endif
 }
 
-void sha256_hash(const uint8_t *data, size_t len, uint8_t out[32]) {
+bool sha256_hash(const uint8_t *data, size_t len, uint8_t out[32]) {
 #if defined(MESHTASTIC_PKC_PSA)
   size_t olen = 0;
-  if (!psa_ready_() || psa_hash_compute(PSA_ALG_SHA_256, data, len, out, 32, &olen) != PSA_SUCCESS)
-    memset(out, 0, 32);  // void API: a zero key makes the following CCM step fail authentication
+  return psa_ready_() && psa_hash_compute(PSA_ALG_SHA_256, data, len, out, 32, &olen) == PSA_SUCCESS && olen == 32;
 #elif defined(MESHTASTIC_PKC_MBEDTLS)
-  mbedtls_sha256(data, len, out, 0);
+  return mbedtls_sha256(data, len, out, 0) == 0;
 #else
   br_sha256_context ctx;
   br_sha256_init(&ctx);
   br_sha256_update(&ctx, data, len);
   br_sha256_out(&ctx, out);
+  return true;
 #endif
 }
 

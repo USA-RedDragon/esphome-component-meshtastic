@@ -16,7 +16,7 @@ bool aes_ctr(const uint8_t *key, size_t key_len, const uint8_t iv[16], const uin
 bool x25519_shared(const uint8_t private_key[32], const uint8_t public_key[32], uint8_t shared_out[32]);
 
 // SHA-256 of `len` bytes into a 32-byte digest (derives the AES key from the shared secret).
-void sha256_hash(const uint8_t *data, size_t len, uint8_t out[32]);
+bool sha256_hash(const uint8_t *data, size_t len, uint8_t out[32]);
 
 // AES-256-CCM (Meshtastic PKC uses nonce_len=13, tag_len=8; no AAD). false on failure;
 // decrypt additionally returns false on authentication-tag mismatch.

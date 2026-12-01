@@ -1195,7 +1195,8 @@ bool Meshtastic::pkc_decode_(const PacketHeader &h, const uint8_t *cipher, size_
   if (!x25519_shared(this->private_key_, peer_public_key, shared))
     return false;
   uint8_t key[32];
-  sha256_hash(shared, 32, key);
+  if (!sha256_hash(shared, 32, key))
+    return false;
 
   uint8_t nonce[13];
   build_pkc_nonce_(nonce, h.id, h.from, extra_nonce);  // sender's id + from + their extra nonce
@@ -1232,7 +1233,10 @@ void Meshtastic::send_dm_(uint32_t dest, uint32_t portnum, const uint8_t *payloa
   if (!x25519_shared(this->private_key_, peer->user.public_key.bytes, shared))
     return;
   uint8_t key[32];
-  sha256_hash(shared, 32, key);
+  if (!sha256_hash(shared, 32, key)) {
+    ESP_LOGW(TAG, "DM key derivation failed");
+    return;
+  }
   uint32_t id = random_uint32();
   if (id == 0)
     id = 1;
