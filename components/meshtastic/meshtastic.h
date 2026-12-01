@@ -36,7 +36,7 @@
 #define USE_SX127X 1
 #endif
 
-#if __has_include("esphome/components/socket/socket.h")
+#if !defined(USE_ESP8266) && __has_include("esphome/components/socket/socket.h")
 #include "esphome/components/socket/socket.h"
 #include <memory>
 #define USE_MESH_UDP 1
