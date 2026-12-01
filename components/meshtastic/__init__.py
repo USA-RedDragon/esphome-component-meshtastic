@@ -674,7 +674,6 @@ CONFIG_SCHEMA = cv.Schema(
 
 
 async def to_code(config):
-    cg.add_library("nanopb/Nanopb", "0.4.91")
     if CORE.is_esp32:
         from esphome.components import esp32
 

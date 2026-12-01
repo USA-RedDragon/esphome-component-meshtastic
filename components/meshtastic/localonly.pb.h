@@ -3,7 +3,7 @@
 
 #ifndef PB_MESHTASTIC_MESHTASTIC_LOCALONLY_PB_H_INCLUDED
 #define PB_MESHTASTIC_MESHTASTIC_LOCALONLY_PB_H_INCLUDED
-#include <pb.h>
+#include "pb.h"
 #include "../meshtastic/config.pb.h"
 #include "../meshtastic/module_config.pb.h"
 

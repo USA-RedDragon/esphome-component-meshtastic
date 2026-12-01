@@ -4,7 +4,7 @@ PROTO_DIR=$(PROTO_ROOT)/meshtastic
 PROTO_OUT=./components/meshtastic
 
 # Hand-written sources only (generated *.pb.* / enum_names.* / _enums.py are excluded).
-CPP_FILES=$(shell find components/meshtastic \( -name '*.cpp' -o -name '*.h' \) | grep -vE '\.pb\.|enum_names')
+CPP_FILES=$(shell find components/meshtastic \( -name '*.cpp' -o -name '*.h' \) | grep -vE '\.pb\.|enum_names|/pb(_common|_encode|_decode)?\.h$$')
 PY_FILES=components/meshtastic/__init__.py components/meshtastic/sensor/__init__.py \
          components/meshtastic/text_sensor/__init__.py components/meshtastic/packet_transport/__init__.py \
          scripts/gen_enums.py
@@ -29,6 +29,7 @@ proto-gen:
 		--proto_path=$(PROTO_ROOT) \
 		--nanopb_opt=-I$(PROTO_ROOT) \
 		--nanopb_opt=-Q'#include "../%s"' \
+		--nanopb_opt=-L'#include "%s"' \
 		--nanopb_out=$(PROTO_OUT) \
 		$(PROTO_FILES)
 	mv -f $(PROTO_OUT)/meshtastic/*.pb.c $(PROTO_OUT)/meshtastic/*.pb.h $(PROTO_OUT)/
