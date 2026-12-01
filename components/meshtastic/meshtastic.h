@@ -47,10 +47,12 @@ namespace meshtastic {
 
 class Meshtastic : public Component
 #ifdef USE_SX126X
-                   , public sx126x::SX126xListener
+    ,
+                   public sx126x::SX126xListener
 #endif
 #ifdef USE_SX127X
-                   , public sx127x::SX127xListener
+    ,
+                   public sx127x::SX127xListener
 #endif
 {
  public:

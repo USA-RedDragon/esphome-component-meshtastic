@@ -1119,8 +1119,8 @@ void Meshtastic::remote_hw_notify_(uint8_t bit, bool value) {
   uint8_t buf[meshtastic_HardwareMessage_size];
   pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
   if (pb_encode(&os, meshtastic_HardwareMessage_fields, &msg)) {
-    ESP_LOGD(TAG, "  remote-hw GPIOS_CHANGED bit %u -> mask=0x%llx val=0x%llx", bit,
-             (unsigned long long) msg.gpio_mask, (unsigned long long) msg.gpio_value);
+    ESP_LOGD(TAG, "  remote-hw GPIOS_CHANGED bit %u -> mask=0x%llx val=0x%llx", bit, (unsigned long long) msg.gpio_mask,
+             (unsigned long long) msg.gpio_value);
     this->send_data_(meshtastic_PortNum_REMOTE_HARDWARE_APP, buf, os.bytes_written, MESHTASTIC_BROADCAST_ADDR, idx,
                      false);
   }
