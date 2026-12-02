@@ -144,48 +144,124 @@ void Meshtastic::init_keypair_() {
 // Per-node-DB base key; slot i lives at base + 1 + i, the saved count at base.
 static inline uint32_t nodedb_pref_base_(uint32_t node_num) { return fnv1_hash("meshtastic_nodedb") ^ node_num; }
 
+static void persist_from_node_(const meshtastic_NodeInfoLite &nd, PersistNode *p) {
+  *p = PersistNode{};
+  p->num = nd.num;
+  p->hw_model = nd.user.hw_model;
+  p->role = nd.user.role;
+  p->has_position = nd.has_position;
+  p->latitude_i = nd.has_position ? nd.position.latitude_i : 0;
+  p->longitude_i = nd.has_position ? nd.position.longitude_i : 0;
+  p->public_key_size = nd.user.public_key.size;
+  memcpy(p->public_key, nd.user.public_key.bytes, sizeof(p->public_key));
+  memcpy(p->long_name, nd.user.long_name, sizeof(p->long_name));
+  memcpy(p->short_name, nd.user.short_name, sizeof(p->short_name));
+}
+
+// Puts a persisted node into the DB; false if it was skipped (empty, ourselves, or no room).
+static bool persist_to_nodedb_(NodeDb &db, const PersistNode &p, uint32_t self, uint32_t now) {
+  if (p.num == 0 || p.num == self)
+    return false;
+  bool is_new = false;
+  meshtastic_NodeInfoLite *node = db.get_or_create(p.num, &is_new);
+  if (node == nullptr)
+    return false;
+  node->num = p.num;
+  node->last_heard = now;
+  node->has_user = true;
+  memcpy(node->user.long_name, p.long_name, sizeof(node->user.long_name));
+  memcpy(node->user.short_name, p.short_name, sizeof(node->user.short_name));
+  node->user.hw_model = (meshtastic_HardwareModel) p.hw_model;
+  node->user.role = (meshtastic_Config_DeviceConfig_Role) p.role;
+  node->user.public_key.size = p.public_key_size;
+  memcpy(node->user.public_key.bytes, p.public_key, sizeof(p.public_key));
+  if (p.has_position) {
+    node->has_position = true;
+    node->position.latitude_i = p.latitude_i;
+    node->position.longitude_i = p.longitude_i;
+  }
+  return true;
+}
+
 void Meshtastic::load_nodedb_() {
   if (!this->nodedb_.enabled() || !this->persist_node_db_)
     return;
+#ifdef USE_MESHTASTIC_NODEDB_EXT_FLASH
+  if (this->nodedb_ext_.init(this->node_num_, sizeof(PersistNode), this->nodedb_.max_nodes())) {
+    const uint32_t stored = this->nodedb_ext_.stored_count();
+    if (stored > 0) {
+      const uint32_t now = millis();
+      uint32_t restored = 0;
+      for (uint32_t i = 0; i < stored; i++) {
+        PersistNode p{};
+        if (this->nodedb_ext_.read_record(i, &p) && persist_to_nodedb_(this->nodedb_, p, this->node_num_, now))
+          restored++;
+      }
+      ESP_LOGI(TAG, "Restored %u nodes from external flash (block %u/%u, seq %u)", (unsigned) restored,
+               (unsigned) this->nodedb_ext_.current_block(), (unsigned) this->nodedb_ext_.block_count(),
+               (unsigned) this->nodedb_ext_.current_seq());
+      // Leftover internal copy (e.g. reboot between migration and cleanup)
+      this->delete_nodedb_prefs_();
+      return;
+    }
+    // Nothing on the external flash yet: take over the old internal copy, if any
+    uint32_t old_count = 0;
+    const uint32_t migrated =
+        global_preferences->load_from_key(nodedb_pref_base_(this->node_num_), reinterpret_cast<uint8_t *>(&old_count),
+                                          sizeof(old_count))
+            ? this->load_nodedb_prefs_()
+            : 0;
+    if (migrated > 0) {
+      ESP_LOGI(TAG, "Migrating %u nodes from internal to external flash", (unsigned) migrated);
+      this->nodedb_migrate_pending_ = true;
+      this->set_timeout("nodedb_migrate", 30000, [this]() {
+        this->save_nodedb_();
+        this->nodedb_dirty_ = false;
+      });
+    }
+    return;
+  }
+  ESP_LOGW(TAG, "External flash unusable, node DB stays in internal flash");
+#endif
+  this->load_nodedb_prefs_();
+}
+
+uint32_t Meshtastic::load_nodedb_prefs_() {
   const uint32_t base = nodedb_pref_base_(this->node_num_);
   uint32_t count = 0;
   auto count_pref = global_preferences->make_preference<uint32_t>(base);
   if (!count_pref.load(&count))
-    return;
+    return 0;
   const uint32_t cap = (uint32_t) this->nodedb_.max_nodes();
   const uint32_t now = millis();
   uint32_t restored = 0;
   for (uint32_t i = 0; i < count && i < cap; i++) {
     PersistNode p{};
     auto slot = global_preferences->make_preference<PersistNode>(base + 1 + i);
-    if (!slot.load(&p) || p.num == 0 || p.num == this->node_num_)
-      continue;
-    bool is_new = false;
-    meshtastic_NodeInfoLite *node = this->nodedb_.get_or_create(p.num, &is_new);
-    if (node == nullptr)
-      continue;
-    node->num = p.num;
-    node->last_heard = now;
-    node->has_user = true;
-    memcpy(node->user.long_name, p.long_name, sizeof(node->user.long_name));
-    memcpy(node->user.short_name, p.short_name, sizeof(node->user.short_name));
-    node->user.hw_model = (meshtastic_HardwareModel) p.hw_model;
-    node->user.role = (meshtastic_Config_DeviceConfig_Role) p.role;
-    node->user.public_key.size = p.public_key_size;
-    memcpy(node->user.public_key.bytes, p.public_key, sizeof(p.public_key));
-    if (p.has_position) {
-      node->has_position = true;
-      node->position.latitude_i = p.latitude_i;
-      node->position.longitude_i = p.longitude_i;
-    }
-    restored++;
+    if (slot.load(&p) && persist_to_nodedb_(this->nodedb_, p, this->node_num_, now))
+      restored++;
   }
   ESP_LOGI(TAG, "Restored %u nodes from flash", (unsigned) restored);
+  return restored;
 }
 
 void Meshtastic::save_nodedb_() {
   if (!this->nodedb_.enabled() || !this->persist_node_db_)
     return;
+#ifdef USE_MESHTASTIC_NODEDB_EXT_FLASH
+  if (this->nodedb_ext_.ready()) {
+    if (!this->nodedb_ext_.begin_save())
+      return;  // a save is already in progress; it picks up the current DB when it writes
+    this->nodedb_ext_save_start_ = millis();
+    // One sector erase per loop iteration, then write + commit (see ext_save_step_)
+    this->defer("nodedb_ext", [this]() { this->ext_save_step_(); });
+    return;
+  }
+#endif
+  this->save_nodedb_prefs_();
+}
+
+void Meshtastic::save_nodedb_prefs_() {
   const uint32_t base = nodedb_pref_base_(this->node_num_);
   const uint32_t cap = (uint32_t) this->nodedb_.max_nodes();
   uint32_t count = 0;
@@ -194,17 +270,8 @@ void Meshtastic::save_nodedb_() {
       break;
     if (!nd.has_user)
       continue;  // only persist nodes we have an identity for
-    PersistNode p{};
-    p.num = nd.num;
-    p.hw_model = nd.user.hw_model;
-    p.role = nd.user.role;
-    p.has_position = nd.has_position;
-    p.latitude_i = nd.has_position ? nd.position.latitude_i : 0;
-    p.longitude_i = nd.has_position ? nd.position.longitude_i : 0;
-    p.public_key_size = nd.user.public_key.size;
-    memcpy(p.public_key, nd.user.public_key.bytes, sizeof(p.public_key));
-    memcpy(p.long_name, nd.user.long_name, sizeof(p.long_name));
-    memcpy(p.short_name, nd.user.short_name, sizeof(p.short_name));
+    PersistNode p;
+    persist_from_node_(nd, &p);
     auto slot = global_preferences->make_preference<PersistNode>(base + 1 + count);
     slot.save(&p);
     count++;
@@ -213,6 +280,63 @@ void Meshtastic::save_nodedb_() {
   count_pref.save(&count);
   ESP_LOGD(TAG, "Persisted %u nodes", (unsigned) count);
 }
+
+#ifdef USE_MESHTASTIC_NODEDB_EXT_FLASH
+void Meshtastic::ext_save_step_() {
+  bool erased = false;
+  if (!this->nodedb_ext_.erase_step(&erased)) {
+    this->nodedb_dirty_ = true;  // retry on the next save interval
+    return;
+  }
+  if (!erased) {
+    this->defer("nodedb_ext", [this]() { this->ext_save_step_(); });
+    return;
+  }
+  const uint32_t cap = (uint32_t) this->nodedb_.max_nodes();
+  uint32_t count = 0;
+  for (const auto &nd : this->nodedb_.nodes()) {
+    if (count >= cap)
+      break;
+    if (!nd.has_user)
+      continue;
+    PersistNode p;
+    persist_from_node_(nd, &p);
+    if (!this->nodedb_ext_.write_record(&p)) {
+      this->nodedb_dirty_ = true;
+      return;
+    }
+    count++;
+  }
+  if (!this->nodedb_ext_.commit()) {
+    this->nodedb_dirty_ = true;
+    return;
+  }
+  ESP_LOGD(TAG, "Persisted %u nodes to external flash (block %u, seq %u, %u ms)", (unsigned) count,
+           (unsigned) this->nodedb_ext_.current_block(), (unsigned) this->nodedb_ext_.current_seq(),
+           (unsigned) (millis() - this->nodedb_ext_save_start_));
+  if (this->nodedb_migrate_pending_) {
+    this->nodedb_migrate_pending_ = false;
+    this->delete_nodedb_prefs_();
+  }
+}
+
+void Meshtastic::delete_nodedb_prefs_() {
+  // A zero-length save makes the Zephyr settings backend delete the key on the next sync.
+  const uint32_t base = nodedb_pref_base_(this->node_num_);
+  uint32_t count = 0;
+  // load_from_key: no backend gets registered (and no error logged) when there is nothing to delete
+  if (!global_preferences->load_from_key(base, reinterpret_cast<uint8_t *>(&count), sizeof(count)))
+    return;
+  auto count_pref = global_preferences->make_preference<uint32_t>(base);
+  static const uint8_t empty_value = 0;
+  if (count > 500)
+    count = 500;  // node_db_size upper bound
+  for (uint32_t i = 0; i < count; i++)
+    global_preferences->make_preference<PersistNode>(base + 1 + i).save(&empty_value, 0);
+  count_pref.save(&empty_value, 0);
+  ESP_LOGI(TAG, "Removed the old node DB (%u entries) from internal flash", (unsigned) count);
+}
+#endif
 
 void Meshtastic::setup() {
   if (this->node_num_ == 0) {

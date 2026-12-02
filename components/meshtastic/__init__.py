@@ -1,5 +1,6 @@
 import base64
 import binascii
+import re
 
 import esphome.codegen as cg
 import esphome.config_validation as cv
@@ -34,6 +35,10 @@ CONF_HW_MODEL = "hw_model"
 CONF_NODE_DB_SIZE = "node_db_size"
 CONF_REQUEST_UNKNOWN_NODE_INFO = "request_unknown_node_info"
 CONF_PERSIST_NODE_DB = "persist_node_db"
+CONF_NODE_DB_EXTERNAL_FLASH = "node_db_external_flash"
+CONF_OFFSET = "offset"
+CONF_SIZE = "size"
+EXT_FLASH_SECTOR = 4096
 CONF_UDP = "udp"
 CONF_ADDRESS = "address"
 CONF_PORT = "port"
@@ -583,6 +588,48 @@ CHANNEL_SCHEMA = cv.Schema(
     }
 )
 
+def _sector_multiple(value):
+    if value % EXT_FLASH_SECTOR != 0:
+        raise cv.Invalid(
+            f"must be a multiple of the {EXT_FLASH_SECTOR}-byte erase sector (use KiB/MiB, e.g. 512KiB; KB is 1000)"
+        )
+    return value
+
+
+def _flash_bytes(value):
+    """Byte count: plain number, or with a binary (KiB/MiB) or metric (kB/MB) unit."""
+    if isinstance(value, int):
+        return cv.positive_int(value)
+    m = re.match(r"^\s*([0-9]+)\s*(KiB|MiB)\s*$", str(value))
+    if m:
+        return int(m.group(1)) * (1024 if m.group(2) == "KiB" else 1024 * 1024)
+    return cv.validate_bytes(value)
+
+
+def _validate_ext_flash_platform(value):
+    if not CORE.using_zephyr:
+        raise cv.Invalid("node_db_external_flash is only supported on Zephyr (nRF52)")
+    return value
+
+
+# Node DB on the board's external NOR flash (devicetree nordic,qspi-nor or jedec,spi-nor), e.g. the
+# XIAO nRF52840's 2 MB P25Q16H, instead of the internal settings partition. Saves rotate through
+# the region (wear levelling); the previous copy stays valid until a new one is fully written.
+NODE_DB_EXTERNAL_FLASH_SCHEMA = cv.All(
+    _validate_ext_flash_platform,
+    cv.Schema(
+        {
+            cv.Optional(CONF_OFFSET, default=0): cv.All(cv.hex_uint32_t, _sector_multiple),
+            cv.Optional(CONF_SIZE, default=512 * 1024): cv.All(_flash_bytes, _sector_multiple),
+        }
+    ),
+)
+
+
+def _validate_node_db_external_flash(config):
+    if CONF_NODE_DB_EXTERNAL_FLASH in config and not config[CONF_PERSIST_NODE_DB]:
+        raise cv.Invalid(f"{CONF_NODE_DB_EXTERNAL_FLASH} requires {CONF_PERSIST_NODE_DB}: true")
+    return config
 
 def _validate_udp_platform(value):
     # The bridge uses IPv4 multicast; Zephyr (nRF52, Thread) builds an IPv6-only stack.
@@ -659,6 +706,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_NODE_DB_SIZE): cv.int_range(min=0, max=500),  # 0 disables the node DB
         cv.Optional(CONF_REQUEST_UNKNOWN_NODE_INFO, default=False): cv.boolean,
         cv.Optional(CONF_PERSIST_NODE_DB, default=True): cv.boolean,
+        cv.Optional(CONF_NODE_DB_EXTERNAL_FLASH): NODE_DB_EXTERNAL_FLASH_SCHEMA,
         cv.Optional(CONF_ON_PACKET): automation.validate_automation(
             {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(PacketTrigger)}
         ),
@@ -722,6 +770,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_POSITION): STATIC_POSITION_SCHEMA,
     }
 ).extend(cv.COMPONENT_SCHEMA)
+CONFIG_SCHEMA = cv.All(CONFIG_SCHEMA, _validate_node_db_external_flash)
 
 
 async def to_code(config):
@@ -779,6 +828,14 @@ async def to_code(config):
     cg.add(var.set_node_db_size(node_db_size))
     cg.add(var.set_request_unknown_node_info(config[CONF_REQUEST_UNKNOWN_NODE_INFO]))
     cg.add(var.set_persist_node_db(config[CONF_PERSIST_NODE_DB]))
+    if CONF_NODE_DB_EXTERNAL_FLASH in config:
+        from esphome.components.zephyr import zephyr_add_prj_conf
+
+        ext = config[CONF_NODE_DB_EXTERNAL_FLASH]
+        zephyr_add_prj_conf("FLASH", True)
+        zephyr_add_prj_conf("CRC", True)
+        cg.add_define("USE_MESHTASTIC_NODEDB_EXT_FLASH")
+        cg.add(var.set_node_db_external_flash(ext[CONF_OFFSET], ext[CONF_SIZE]))
     if CONF_UDP in config:
         cg.add(var.set_udp(config[CONF_UDP][CONF_ADDRESS], config[CONF_UDP][CONF_PORT]))
 

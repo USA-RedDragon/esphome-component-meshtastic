@@ -7,6 +7,7 @@
 #include "esphome/core/preferences.h"
 #include "channel.h"
 #include "nodedb.h"
+#include "nodedb_ext_flash.h"
 #include "protocol.h"
 #include "router.h"
 #include <functional>
@@ -72,6 +73,9 @@ class Meshtastic : public Component
   void set_node_db_size(uint32_t size) { this->nodedb_.set_max_nodes(size); }
   void set_request_unknown_node_info(bool enable) { this->request_unknown_node_info_ = enable; }
   void set_persist_node_db(bool enable) { this->persist_node_db_ = enable; }
+#ifdef USE_MESHTASTIC_NODEDB_EXT_FLASH
+  void set_node_db_external_flash(uint32_t offset, uint32_t size) { this->nodedb_ext_.configure(offset, size); }
+#endif
 #ifdef USE_MESH_UDP
   void set_udp(const std::string &address, uint16_t port) {
     this->udp_address_ = address;
@@ -260,6 +264,15 @@ class Meshtastic : public Component
   void maybe_request_node_info_(uint32_t node);  // rate-limited; only when request_unknown_node_info_ is set
   void load_nodedb_();
   void save_nodedb_();
+  uint32_t load_nodedb_prefs_();  // returns the number of restored nodes
+  void save_nodedb_prefs_();
+#ifdef USE_MESHTASTIC_NODEDB_EXT_FLASH
+  void ext_save_step_();
+  void delete_nodedb_prefs_();  // drop the old internal-flash copy once the external one is in place
+  NodeDbExtFlash nodedb_ext_;
+  bool nodedb_migrate_pending_{false};
+  uint32_t nodedb_ext_save_start_{0};
+#endif
 #ifdef USE_MESH_UDP
   void udp_setup_();
   void udp_broadcast_(const std::vector<uint8_t> &frame);
