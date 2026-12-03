@@ -588,6 +588,7 @@ CHANNEL_SCHEMA = cv.Schema(
     }
 )
 
+
 def _sector_multiple(value):
     if value % EXT_FLASH_SECTOR != 0:
         raise cv.Invalid(
@@ -630,6 +631,7 @@ def _validate_node_db_external_flash(config):
     if CONF_NODE_DB_EXTERNAL_FLASH in config and not config[CONF_PERSIST_NODE_DB]:
         raise cv.Invalid(f"{CONF_NODE_DB_EXTERNAL_FLASH} requires {CONF_PERSIST_NODE_DB}: true")
     return config
+
 
 def _validate_udp_platform(value):
     # The bridge uses IPv4 multicast; Zephyr (nRF52, Thread) builds an IPv6-only stack.
