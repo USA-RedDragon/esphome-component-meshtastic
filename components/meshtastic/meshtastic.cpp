@@ -307,7 +307,9 @@ void Meshtastic::dump_config() {
                   kn.long_name.c_str(), kn.short_name.c_str(), kn.public_key[0], kn.public_key[1], kn.public_key[2],
                   kn.public_key[3]);
   }
-  if (this->has_self_position_)
+  if (this->has_self_position_ && this->self_position_.precision_bits == 0)
+    ESP_LOGCONFIG(TAG, "  Position: not shared (precision_bits 0)");
+  else if (this->has_self_position_)
     ESP_LOGCONFIG(TAG, "  Position (answer requests only): %.7f, %.7f alt=%dm prec=%ubits",
                   this->self_position_.latitude_i * 1e-7, this->self_position_.longitude_i * 1e-7,
                   (int) this->self_position_.altitude, (unsigned) this->self_position_.precision_bits);
@@ -452,7 +454,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
         int ridx = this->find_channel_index_(channel_name);
         if (ridx < 0)
           ridx = 0;
-        if (this->has_self_position_) {
+        if (this->has_self_position_ && this->self_position_.precision_bits != 0) {
           meshtastic_Position reply = this->self_position_;
           const time_t now = ::time(nullptr);
           if (now > 1700000000)  // only with a synced clock
@@ -1439,6 +1441,10 @@ void Meshtastic::send_position(double latitude, double longitude, int32_t altitu
     ESP_LOGW(TAG, "send_position: unknown channel \"%s\"", channel.c_str());
     return;
   }
+  if (precision_bits == 0) {
+    ESP_LOGW(TAG, "send_position: precision_bits 0 means the position is not shared, nothing sent");
+    return;
+  }
   meshtastic_Position pos = make_position(latitude, longitude, altitude, precision_bits);
 
   this->self_position_ = pos;
@@ -1860,7 +1866,7 @@ void Meshtastic::mqtt_publish_map_() {
   mr.hw_model = (meshtastic_HardwareModel) this->hw_model_;
   mr.position_precision = this->mqtt_map_precision_;
   mr.num_online_local_nodes = (uint16_t) this->nodedb_.count_active(millis(), 2 * 60 * 60 * 1000UL);
-  if (this->has_self_position_ && this->self_position_public_) {
+  if (this->has_self_position_ && this->self_position_public_ && this->self_position_.precision_bits != 0) {
     mr.latitude_i = this->self_position_.latitude_i;
     mr.longitude_i = this->self_position_.longitude_i;
     mr.altitude = this->self_position_.altitude;
