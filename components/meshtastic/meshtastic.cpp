@@ -1405,7 +1405,7 @@ void Meshtastic::expire_pending_dms_() {
   }
 }
 
-void Meshtastic::set_static_position(double latitude, double longitude, int32_t altitude, uint32_t precision_bits) {
+static meshtastic_Position make_position(double latitude, double longitude, int32_t altitude, uint32_t precision_bits) {
   meshtastic_Position pos = meshtastic_Position_init_zero;
   int32_t lat_i = (int32_t) lround(latitude * 1e7);
   int32_t lon_i = (int32_t) lround(longitude * 1e7);
@@ -1421,6 +1421,11 @@ void Meshtastic::set_static_position(double latitude, double longitude, int32_t 
   pos.has_altitude = true;
   pos.altitude = altitude;
   pos.precision_bits = precision_bits;
+  return pos;
+}
+
+void Meshtastic::set_static_position(double latitude, double longitude, int32_t altitude, uint32_t precision_bits) {
+  meshtastic_Position pos = make_position(latitude, longitude, altitude, precision_bits);
   pos.location_source = meshtastic_Position_LocSource_LOC_MANUAL;
   this->self_position_ = pos;
   this->has_self_position_ = true;
@@ -1433,21 +1438,7 @@ void Meshtastic::send_position(double latitude, double longitude, int32_t altitu
     ESP_LOGW(TAG, "send_position: unknown channel \"%s\"", channel.c_str());
     return;
   }
-  meshtastic_Position pos = meshtastic_Position_init_zero;
-  int32_t lat_i = (int32_t) lround(latitude * 1e7);
-  int32_t lon_i = (int32_t) lround(longitude * 1e7);
-  if (precision_bits > 0 && precision_bits < 32) {
-    const uint32_t mask = 0xFFFFFFFFu << (32 - precision_bits);
-    lat_i = (int32_t) ((uint32_t) lat_i & mask);
-    lon_i = (int32_t) ((uint32_t) lon_i & mask);
-  }
-  pos.has_latitude_i = true;
-  pos.latitude_i = lat_i;
-  pos.has_longitude_i = true;
-  pos.longitude_i = lon_i;
-  pos.has_altitude = true;
-  pos.altitude = altitude;
-  pos.precision_bits = precision_bits;
+  meshtastic_Position pos = make_position(latitude, longitude, altitude, precision_bits);
 
   this->self_position_ = pos;
   this->has_self_position_ = true;
