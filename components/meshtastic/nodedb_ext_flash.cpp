@@ -188,16 +188,14 @@ bool NodeDbExtFlash::erase_step(bool *done) {
 bool NodeDbExtFlash::write_record(const void *record) {
   if (!this->saving_ || this->erase_pos_ < this->block_size_ || this->write_count_ >= this->max_records_)
     return false;
-  const uint32_t addr =
-      this->block_addr_(this->save_block_) + sizeof(Header) + this->write_count_ * this->record_size_;
+  const uint32_t addr = this->block_addr_(this->save_block_) + sizeof(Header) + this->write_count_ * this->record_size_;
   const int rc = flash_write(this->dev_, addr, record, this->record_size_);
   if (rc != 0) {
     ESP_LOGE(TAG, "Write to block %u failed: %d", (unsigned) this->save_block_, rc);
     this->saving_ = false;
     return false;
   }
-  this->write_crc_ = crc32_ieee_update(this->write_crc_, reinterpret_cast<const uint8_t *>(record),
-                                       this->record_size_);
+  this->write_crc_ = crc32_ieee_update(this->write_crc_, reinterpret_cast<const uint8_t *>(record), this->record_size_);
   this->write_count_++;
   return true;
 }
