@@ -94,6 +94,11 @@ meshtastic:
     node_db_size: 100         # optional; per-platform default; 0 disables the node DB
     persist_node_db: true     # save/restore named nodes across reboot (false = RAM-only)
     request_unknown_node_info: false  # if true, ask heard-but-unknown peers for their NodeInfo (rate-limited)
+    position:                 # optional; stored only, never broadcast: answers position requests sent to us
+      latitude: 35.0
+      longitude: -97.0
+      altitude: 360           # optional, meters
+      precision_bits: 16      # optional; 32 = exact, < 32 coarsens, 0 = don't answer
     known_nodes:              # optional; peers pre-seeded into the node DB at boot, pinned (never evicted)
       - node_num: 0x12345678  # lets PKC direct messages to this peer work before any NodeInfo exchange
         public_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="  # base64, 32 bytes (see `meshtastic --info`)
@@ -358,6 +363,10 @@ interval:
           longitude: !lambda return id(gps_lon).state;
           altitude: !lambda return (int) id(gps_alt).state;
           precision_bits: 32      # < 32 coarsens our location
+      # Update the stored position without transmitting (only answers direct position requests):
+      - meshtastic.set_position:
+          latitude: !lambda return id(gps_lat).state;
+          longitude: !lambda return id(gps_lon).state;
 
 # packet_transport: an ESPHome <-> ESPHome data tunnel over the mesh, riding PRIVATE_APP packets on the
 # channel "transport" defined above.
