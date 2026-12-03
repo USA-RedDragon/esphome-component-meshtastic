@@ -44,6 +44,8 @@ meshtastic:
     long_name: "CI node"
     short_name: "CI"
     node_num: 0xDEAD
+    node_db_external_flash:
+      size: 512KiB
     private_key: "oBzVdYqJ2XvHtXOcUcNKFNdhDAGTBaJb1YlxE6iO8kw="
     channels:
       - name: LongFast
