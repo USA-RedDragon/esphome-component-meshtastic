@@ -285,6 +285,7 @@ class Meshtastic : public Component
   bool nodedb_dirty_{false};
   meshtastic_Position self_position_{};
   bool has_self_position_{false};
+  bool self_position_public_{false};
   meshtastic_DeviceMetrics self_metrics_{};
   bool has_self_metrics_{false};
   // One queue for both directions: a TX DM awaiting the destination's public key, or an RX DM we could

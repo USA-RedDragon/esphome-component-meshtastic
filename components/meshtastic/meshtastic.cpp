@@ -1429,6 +1429,7 @@ void Meshtastic::set_static_position(double latitude, double longitude, int32_t 
   pos.location_source = meshtastic_Position_LocSource_LOC_MANUAL;
   this->self_position_ = pos;
   this->has_self_position_ = true;
+  this->self_position_public_ = false;
 }
 
 void Meshtastic::send_position(double latitude, double longitude, int32_t altitude, uint32_t precision_bits,
@@ -1442,6 +1443,7 @@ void Meshtastic::send_position(double latitude, double longitude, int32_t altitu
 
   this->self_position_ = pos;
   this->has_self_position_ = true;
+  this->self_position_public_ = true;
 
   uint8_t buf[meshtastic_Position_size];
   pb_ostream_t os = pb_ostream_from_buffer(buf, sizeof(buf));
@@ -1858,7 +1860,7 @@ void Meshtastic::mqtt_publish_map_() {
   mr.hw_model = (meshtastic_HardwareModel) this->hw_model_;
   mr.position_precision = this->mqtt_map_precision_;
   mr.num_online_local_nodes = (uint16_t) this->nodedb_.count_active(millis(), 2 * 60 * 60 * 1000UL);
-  if (this->self_position_.has_latitude_i && this->self_position_.has_longitude_i) {
+  if (this->has_self_position_ && this->self_position_public_) {
     mr.latitude_i = this->self_position_.latitude_i;
     mr.longitude_i = this->self_position_.longitude_i;
     mr.altitude = this->self_position_.altitude;
