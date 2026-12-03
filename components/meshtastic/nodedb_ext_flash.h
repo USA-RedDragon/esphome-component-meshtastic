@@ -54,7 +54,10 @@ class NodeDbExtFlash {
 
  protected:
   bool read_header_(uint32_t block, Header *h);
-  bool verify_data_(uint32_t block, const Header &h);
+  bool read_header_at_(uint32_t addr, Header *h);
+  bool header_ok_(const Header &h) const;
+  bool verify_data_(uint32_t addr, const Header &h);
+  bool scan_legacy_();
   uint32_t block_addr_(uint32_t block) const { return this->offset_ + block * this->block_size_; }
 
   const struct device *dev_{nullptr};
@@ -69,6 +72,9 @@ class NodeDbExtFlash {
 
   bool has_valid_{false};
   uint32_t valid_block_{0};
+  uint32_t valid_addr_{0};
+  bool legacy_{false};  // valid data lives in a block of a previous (node_db_size) layout
+  uint32_t legacy_end_{0};
   uint32_t valid_seq_{0};
   uint32_t valid_count_{0};
 

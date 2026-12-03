@@ -99,9 +99,10 @@ bool NodeDbExtFlash::init(uint32_t owner, size_t record_size, size_t max_records
     }
     if (!found)
       break;
-    if (this->verify_data_(best_block, best)) {
+    if (this->verify_data_(this->block_addr_(best_block), best)) {
       this->has_valid_ = true;
       this->valid_block_ = best_block;
+      this->valid_addr_ = this->block_addr_(best_block);
       this->valid_seq_ = best.seq;
       this->valid_count_ = best.count;
       break;
@@ -111,6 +112,10 @@ bool NodeDbExtFlash::init(uint32_t owner, size_t record_size, size_t max_records
     limit = best.seq;
     limited = true;
   }
+
+  this->legacy_ = false;
+  if (!this->has_valid_)
+    this->scan_legacy_();
 
   this->ready_ = true;
   if (this->has_valid_) {
@@ -125,17 +130,59 @@ bool NodeDbExtFlash::init(uint32_t owner, size_t record_size, size_t max_records
   return true;
 }
 
-bool NodeDbExtFlash::read_header_(uint32_t block, Header *h) {
-  if (flash_read(this->dev_, this->block_addr_(block), h, sizeof(*h)) != 0)
-    return false;
-  return h->magic == MAGIC && h->version == VERSION && h->record_size == this->record_size_ &&
-         h->owner == this->owner_ && h->count <= this->max_records_ && h->header_crc == header_crc(h);
+bool NodeDbExtFlash::header_ok_(const Header &h) const {
+  return h.magic == MAGIC && h.version == VERSION && h.record_size == this->record_size_ && h.owner == this->owner_ &&
+         h.header_crc == header_crc(&h);
 }
 
-bool NodeDbExtFlash::verify_data_(uint32_t block, const Header &h) {
+bool NodeDbExtFlash::read_header_at_(uint32_t addr, Header *h) {
+  return flash_read(this->dev_, addr, h, sizeof(*h)) == 0 && this->header_ok_(*h);
+}
+
+bool NodeDbExtFlash::read_header_(uint32_t block, Header *h) {
+  return this->read_header_at_(this->block_addr_(block), h) && h->count <= this->max_records_;
+}
+
+// Look for the newest block written under a different block layout (node_db_size changed).
+bool NodeDbExtFlash::scan_legacy_() {
+  const uint32_t region_end = this->offset_ + this->size_;
+  bool found = false;
+  uint32_t best_addr = 0;
+  Header best{};
+  for (uint32_t addr = this->offset_; addr + sizeof(Header) <= region_end; addr += SECTOR_SIZE) {
+    Header h;
+    if (!this->read_header_at_(addr, &h))
+      continue;
+    if ((uint64_t) sizeof(Header) + (uint64_t) h.count * this->record_size_ > region_end - addr)
+      continue;
+    if (found && h.seq <= best.seq)
+      continue;
+    if (!this->verify_data_(addr, h))
+      continue;
+    found = true;
+    best = h;
+    best_addr = addr;
+  }
+  if (!found)
+    return false;
+  const uint32_t kept = best.count < this->max_records_ ? best.count : this->max_records_;
+  this->has_valid_ = true;
+  this->legacy_ = true;
+  this->valid_block_ = 0;
+  this->valid_addr_ = best_addr;
+  this->valid_seq_ = best.seq;
+  this->valid_count_ = kept;
+  const uint32_t used = sizeof(Header) + best.count * this->record_size_;
+  this->legacy_end_ = best_addr + (used + SECTOR_SIZE - 1) / SECTOR_SIZE * SECTOR_SIZE;
+  ESP_LOGW(TAG, "node DB layout changed (node_db_size), recovered %u of %u nodes", (unsigned) kept,
+           (unsigned) best.count);
+  return true;
+}
+
+bool NodeDbExtFlash::verify_data_(uint32_t addr, const Header &h) {
   uint8_t buf[64];
   uint32_t crc = 0;
-  uint32_t addr = this->block_addr_(block) + sizeof(Header);
+  addr += sizeof(Header);
   uint32_t left = h.count * this->record_size_;
   while (left > 0) {
     const uint32_t n = left < sizeof(buf) ? left : sizeof(buf);
@@ -151,14 +198,25 @@ bool NodeDbExtFlash::verify_data_(uint32_t block, const Header &h) {
 bool NodeDbExtFlash::read_record(uint32_t index, void *out) {
   if (!this->ready_ || !this->has_valid_ || index >= this->valid_count_)
     return false;
-  const uint32_t addr = this->block_addr_(this->valid_block_) + sizeof(Header) + index * this->record_size_;
+  const uint32_t addr = this->valid_addr_ + sizeof(Header) + index * this->record_size_;
   return flash_read(this->dev_, addr, out, this->record_size_) == 0;
 }
 
 bool NodeDbExtFlash::begin_save() {
   if (!this->ready_ || this->saving_)
     return false;
-  this->save_block_ = this->has_valid_ ? (this->valid_block_ + 1) % this->block_count_ : 0;
+  this->save_block_ = 0;
+  if (this->has_valid_ && !this->legacy_) {
+    this->save_block_ = (this->valid_block_ + 1) % this->block_count_;
+  } else if (this->legacy_) {
+    for (uint32_t b = 0; b < this->block_count_; b++) {
+      const uint32_t start = this->block_addr_(b);
+      if (start >= this->legacy_end_ || start + this->block_size_ <= this->valid_addr_) {
+        this->save_block_ = b;
+        break;
+      }
+    }
+  }
   this->erase_pos_ = 0;
   this->write_count_ = 0;
   this->write_crc_ = 0;
@@ -220,12 +278,15 @@ bool NodeDbExtFlash::commit() {
   }
   // Read back and check the whole block before trusting it
   Header chk;
-  if (!this->read_header_(this->save_block_, &chk) || chk.seq != h.seq || !this->verify_data_(this->save_block_, chk)) {
+  if (!this->read_header_(this->save_block_, &chk) || chk.seq != h.seq ||
+      !this->verify_data_(this->block_addr_(this->save_block_), chk)) {
     ESP_LOGE(TAG, "Verify of block %u failed", (unsigned) this->save_block_);
     return false;
   }
   this->has_valid_ = true;
+  this->legacy_ = false;
   this->valid_block_ = this->save_block_;
+  this->valid_addr_ = this->block_addr_(this->save_block_);
   this->valid_seq_ = h.seq;
   this->valid_count_ = h.count;
   return true;
