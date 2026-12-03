@@ -62,6 +62,10 @@ meshtastic:
     long_name: "CI node"
     short_name: "CI"
     node_num: 0xDEAD
+    position:
+      latitude: 35.0
+      longitude: -97.0
+      precision_bits: 16
     channels:
       - name: LongFast
         psk: default
@@ -95,3 +99,11 @@ meshtastic:
           switch: relay1
         - gpio: 1
           binary_sensor: door1
+
+button:
+  - platform: template
+    name: "Set position"
+    on_press:
+      - meshtastic.set_position:
+          latitude: 35.1
+          longitude: -97.1
