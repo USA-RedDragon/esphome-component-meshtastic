@@ -126,9 +126,14 @@ def default_node_db_size():
 
 
 def validate_node_info_interval(value):
+    # "never" (or 0) disables the periodic NodeInfo broadcast
+    if isinstance(value, str) and value.strip().lower() == "never":
+        value = "0ms"
     value = cv.positive_time_period_milliseconds(value)
+    if value.total_milliseconds == 0:
+        return value
     if value.total_milliseconds < MIN_NODE_INFO_INTERVAL_MS:
-        raise cv.Invalid("node_info_interval must be at least 1h (Meshtastic minimum)")
+        raise cv.Invalid("node_info_interval must be at least 1h (Meshtastic minimum), or 'never'")
     return value
 
 
