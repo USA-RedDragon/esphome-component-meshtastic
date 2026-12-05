@@ -89,6 +89,7 @@ Tests do not replace hardware: "works" means lint clean, tests pass, every confi
 - C++: `.clang-format` in the repo root; follow ESPHome conventions (`this->member_`, trailing underscore on protected members, `ESP_LOG*` with the component `TAG`).
 - Python: ruff, line length 120 (`pyproject.toml`).
 - No comments by default. Add one only where the code is genuinely confusing without it (a protocol quirk, a hardware workaround, a non-obvious invariant). Doc comments and docstrings are fine. No commented-out code.
+- Zero compiler warnings from `components/meshtastic/` on every CI target; the compile job fails on any. Format 32-bit values with `PRIx32`/`PRIu32`/`PRId32` (`uint32_t` is `long` on ESP32), and cast them in YAML lambda `args` (`'(unsigned) from'`).
 - Never silence a check with `# noqa`, `// NOLINT`, clang-format off markers or similar; fix the cause.
 
 ## Commits and pull requests
