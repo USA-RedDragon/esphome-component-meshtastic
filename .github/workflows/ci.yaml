@@ -150,4 +150,13 @@ jobs:
             compile-${{ matrix.config }}-${{ env.ESPHOME_VERSION }}-
 
       - name: Compile
-        run: esphome compile "tests/components/meshtastic/test.${{ matrix.config }}.yaml"
+        run: |
+          set -o pipefail
+          esphome compile "tests/components/meshtastic/test.${{ matrix.config }}.yaml" 2>&1 | tee compile.log
+
+      - name: Fail on warnings from this component
+        run: |
+          if grep -E 'warning:' compile.log | grep -E 'components/meshtastic/|src/main\.cpp:'; then
+            echo "::error::compiler warnings in components/meshtastic or the test config lambdas"
+            exit 1
+          fi
