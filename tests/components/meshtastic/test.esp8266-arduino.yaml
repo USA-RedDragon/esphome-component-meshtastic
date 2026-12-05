@@ -37,6 +37,7 @@ meshtastic:
     long_name: "CI node"
     short_name: "CI"
     node_num: 0xDEAD
+    node_info_interval: never
     channels:
       - name: LongFast
         psk: default
