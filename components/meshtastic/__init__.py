@@ -639,9 +639,11 @@ def _validate_node_db_external_flash(config):
 
 
 def _validate_udp_platform(value):
-    # The bridge uses IPv4 multicast; Zephyr (nRF52, Thread) builds an IPv6-only stack.
+    # The bridge joins an IPv4 multicast group: Zephyr (nRF52) builds an IPv6-only stack, ESP8266 lacks ip_mreq.
     if CORE.using_zephyr:
         raise cv.Invalid("udp is not supported on Zephyr/nRF52 (IPv6-only network stack, no IPv4 multicast)")
+    if CORE.is_esp8266:
+        raise cv.Invalid("udp is not supported on ESP8266 (its socket layer has no IPv4 multicast membership)")
     return value
 
 
