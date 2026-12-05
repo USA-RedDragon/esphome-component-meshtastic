@@ -144,78 +144,78 @@ meshtastic:
       # Raw escape hatch: fires for every decoded packet.
       - logger.log:
           format: "Packet !%08x->!%08x portnum=%u len=%u rssi=%.0f snr=%.1f"
-          args: ['from', 'to', 'portnum', '(unsigned) payload.size()', 'rssi', 'snr']
+          args: ['(unsigned) from', '(unsigned) to', '(unsigned) portnum', '(unsigned) payload.size()', 'rssi', 'snr']
     on_text:
       - logger.log:
           format: "Text from !%08x (ch %s): %s"
-          args: ['from', 'channel.c_str()', 'text.c_str()']
+          args: ['(unsigned) from', 'channel.c_str()', 'text.c_str()']
     on_nodeinfo:
       - logger.log:
           format: "NodeInfo !%08x (ch %s): %s (%s) role=%d rssi=%.0f"
-          args: ['from', 'channel.c_str()', 'user.long_name', 'user.short_name', '(int) user.role', 'rssi']
+          args: ['(unsigned) from', 'channel.c_str()', 'user.long_name', 'user.short_name', '(int) user.role', 'rssi']
     on_position:
       - logger.log:
           format: "Position !%08x (ch %s): %.6f, %.6f %dm prec=%u"
-          args: ['from', 'channel.c_str()', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7', 'position.altitude', 'position.precision_bits']
+          args: ['(unsigned) from', 'channel.c_str()', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7', '(int) position.altitude', '(unsigned) position.precision_bits']
     on_telemetry:
       - logger.log:
           format: "Telemetry !%08x (ch %s): batt=%u pct %.2fV up=%us"
-          args: ['from', 'channel.c_str()', 'metrics.battery_level', 'metrics.voltage', 'metrics.uptime_seconds']
+          args: ['(unsigned) from', 'channel.c_str()', '(unsigned) metrics.battery_level', 'metrics.voltage', '(unsigned) metrics.uptime_seconds']
     on_environment_metrics:
       - logger.log:
           format: "Env !%08x (ch %s): %.1fC %.0f%%RH %.1fhPa lux=%.0f iaq=%u"
-          args: ['from', 'channel.c_str()', 'metrics.temperature', 'metrics.relative_humidity', 'metrics.barometric_pressure', 'metrics.lux', 'metrics.iaq']
+          args: ['(unsigned) from', 'channel.c_str()', 'metrics.temperature', 'metrics.relative_humidity', 'metrics.barometric_pressure', 'metrics.lux', '(unsigned) metrics.iaq']
     on_air_quality_metrics:
       - logger.log:
           format: "AirQuality !%08x: pm2.5=%u pm10=%u co2=%u"
-          args: ['from', 'metrics.pm25_standard', 'metrics.pm10_standard', 'metrics.co2']
+          args: ['(unsigned) from', '(unsigned) metrics.pm25_standard', '(unsigned) metrics.pm10_standard', '(unsigned) metrics.co2']
     on_power_metrics:
       - logger.log:
           format: "Power !%08x: ch1=%.2fV %.1fmA"
-          args: ['from', 'metrics.ch1_voltage', 'metrics.ch1_current']
+          args: ['(unsigned) from', 'metrics.ch1_voltage', 'metrics.ch1_current']
     on_local_stats:
       - logger.log:
           format: "LocalStats !%08x: chUtil=%.1f pct txq=%u online=%u"
-          args: ['from', 'metrics.channel_utilization', 'metrics.num_packets_tx', 'metrics.num_online_nodes']
+          args: ['(unsigned) from', 'metrics.channel_utilization', '(unsigned) metrics.num_packets_tx', '(unsigned) metrics.num_online_nodes']
     on_health_metrics:
       - logger.log:
           format: "Health !%08x: %.1fC %ubpm SpO2=%u"
-          args: ['from', 'metrics.temperature', 'metrics.heart_bpm', 'metrics.spO2']
+          args: ['(unsigned) from', 'metrics.temperature', '(unsigned) metrics.heart_bpm', '(unsigned) metrics.spO2']
     on_traceroute_response:
       # Fires when a meshtastic.traceroute we sent comes back; `route` is the decoded RouteDiscovery.
       - logger.log:
           format: "Traceroute reply via !%08x: %u out, %u back"
-          args: ['from', '(unsigned) route.route_count', '(unsigned) route.route_back_count']
+          args: ['(unsigned) from', '(unsigned) route.route_count', '(unsigned) route.route_back_count']
     on_traceroute_request:
       # Fires when someone traceroutes us (the reply is sent automatically right after); `route` as received.
       - logger.log:
           format: "Traceroute request from !%08x: %u hops, snr=%.1f"
-          args: ['from', '(unsigned) route.route_count', 'snr']
+          args: ['(unsigned) from', '(unsigned) route.route_count', 'snr']
     on_neighbor_info:
       - logger.log:
           format: "NeighborInfo !%08x: %u neighbors"
-          args: ['from', '(unsigned) info.neighbors_count']
+          args: ['(unsigned) from', '(unsigned) info.neighbors_count']
     on_waypoint:
       - logger.log:
           format: "Waypoint !%08x id=%u \"%s\" @ %.6f, %.6f"
-          args: ['from', 'waypoint.id', 'waypoint.name', 'waypoint.latitude_i * 1e-7', 'waypoint.longitude_i * 1e-7']
+          args: ['(unsigned) from', '(unsigned) waypoint.id', 'waypoint.name', 'waypoint.latitude_i * 1e-7', 'waypoint.longitude_i * 1e-7']
     on_detection:
       - logger.log:
           format: "Detection from !%08x: %s"
-          args: ['from', 'text.c_str()']
+          args: ['(unsigned) from', 'text.c_str()']
     on_reply:
       - logger.log:
           format: "Reply from !%08x: %s"
-          args: ['from', 'text.c_str()']
+          args: ['(unsigned) from', 'text.c_str()']
     on_range_test:
       - logger.log:
           format: "RangeTest from !%08x: %s"
-          args: ['from', 'text.c_str()']
+          args: ['(unsigned) from', 'text.c_str()']
     on_key_verification:
       # `kv` is the decoded KeyVerification (nonce + hashes); part of the PKC verify flow.
       - logger.log:
           format: "KeyVerification from !%08x nonce=%llu"
-          args: ['from', '(unsigned long long) kv.nonce']
+          args: ['(unsigned) from', '(unsigned long long) kv.nonce']
 
 # Local status entities (this node / whole-mesh aggregates), surfaced to Home Assistant.
 sensor:

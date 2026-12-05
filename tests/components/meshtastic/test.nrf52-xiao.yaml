@@ -55,4 +55,4 @@ meshtastic:
     on_text:
       - logger.log:
           format: "Text from !%08x (ch %s): %s"
-          args: ['from', 'channel.c_str()', 'text.c_str()']
+          args: ['(unsigned) from', 'channel.c_str()', 'text.c_str()']
