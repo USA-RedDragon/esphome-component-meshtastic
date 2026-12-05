@@ -47,7 +47,15 @@ done
 
 Validate `example.yaml` the way the `validate` job in `.github/workflows/ci.yaml` does (it points the external component at `components/` and writes a throwaway `secrets.yaml`; both files are gitignored).
 
-There is no unit test suite. "Works" means: lint clean, every config validates, every target compiles, and the feature was exercised on real hardware. Say in the pull request which board and radio you tested on and what you observed.
+```sh
+make test       # test-cpp + test-py
+make test-cpp   # host-side C++ unit tests (doctest) for crypto, channel, node DB, router, external flash
+make test-py    # pytest for the config validators in __init__.py
+```
+
+The C++ tests compile the real component sources against small stubs of the ESPHome and Zephyr headers in `tests/cpp/stubs/`. The crypto and channel tests run once per backend that has headers: the legacy `mbedtls_*` backend needs Mbed TLS 3.x and the PSA backend needs Mbed TLS 4.x (`LEGACY_INC`, `LEGACY_LIB`, `PSA_INC`, `PSA_LIB`; see the `Makefile` and the `test` job in `.github/workflows/ci.yaml`). A backend without headers is skipped with a message; `REQUIRE_CRYPTO=1` makes that an error. Known-answer vectors come from `tests/cpp/gen_vectors.py` (`make test-vectors`, needs the `cryptography` package).
+
+Tests do not replace hardware: "works" means lint clean, tests pass, every config validates, every target compiles, and the feature was exercised on real hardware. Say in the pull request which board and radio you tested on and what you observed.
 
 ## Every new option or action needs all of these
 
@@ -55,7 +63,8 @@ There is no unit test suite. "Works" means: lint clean, every config validates, 
 2. Code generation in `to_code` and the C++ behind it.
 3. A line in `dump_config` when the option is set.
 4. An entry in `example.yaml` with a short comment saying what it does and its default.
-5. Coverage in at least one `tests/components/meshtastic/test.*.yaml` or `common.yaml`, so CI compiles the new code path. Code behind a `#ifdef` or a platform guard counts as untested until a config turns it on.
+5. A test for the new behaviour: C++ in `tests/cpp`, or Python in `tests/python` for validation. A bug fix comes with a test that fails without it.
+6. Coverage in at least one `tests/components/meshtastic/test.*.yaml` or `common.yaml`, so CI compiles the new code path. Code behind a `#ifdef` or a platform guard counts as untested until a config turns it on.
 
 ## Platform rules
 
