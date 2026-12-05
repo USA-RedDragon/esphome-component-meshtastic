@@ -492,13 +492,13 @@ def _psk_bytes(value):
         return []
     if low == "default":
         return list(DEFAULT_PSK)
+    hexstr = text[2:] if low.startswith("0x") else text
+    if len(hexstr) in (32, 64) and all(c in "0123456789abcdefABCDEF" for c in hexstr):
+        return list(bytes.fromhex(hexstr))
     try:
         return _expand_psk_index(int(text, 0))
     except ValueError:
         pass
-    hexstr = text[2:] if low.startswith("0x") else text
-    if len(hexstr) in (32, 64) and all(c in "0123456789abcdefABCDEF" for c in hexstr):
-        return list(bytes.fromhex(hexstr))
     try:
         raw = base64.b64decode(text, validate=True)
     except (binascii.Error, ValueError):
