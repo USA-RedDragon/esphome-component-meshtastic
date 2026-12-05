@@ -88,6 +88,8 @@ static bool psa_import_(psa_key_type_t type, size_t bits, psa_key_usage_t usage,
 #endif
 
 bool aes_ctr(const uint8_t *key, size_t key_len, const uint8_t iv[16], const uint8_t *in, uint8_t *out, size_t len) {
+  if (key_len != 16 && key_len != 32)
+    return false;
 #if defined(MESHTASTIC_AES_PSA)
   // CTR is a keystream XOR: decryption is the same operation as encryption, so callers use aes_ctr() for
   // both directions and the key only ever needs ENCRYPT usage (it is only used with psa_cipher_encrypt_setup).
