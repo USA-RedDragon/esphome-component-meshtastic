@@ -88,7 +88,7 @@ meshtastic:
     # private_key: !secret meshtastic_private_key  # PKI/DM key (base64, 32B); auto-generated + persisted if omitted
     role: CLIENT              # any mainline role (deprecated ones warn at startup)
     hop_limit: 3              # 0-7
-    node_info_interval: 3h    # >=1h (Meshtastic minimum); broadcast our NodeInfo this often
+    node_info_interval: 3h    # >=1h (Meshtastic minimum), or never (only answer NodeInfo requests); broadcast our NodeInfo this often
     # neighbor_info_interval: 4h  # >=4h; if set, periodically advertise our 0-hop neighbors
     hw_model: DIY_V1          # any HardwareModel
     node_db_size: 100         # optional; per-platform default; 0 disables the node DB
