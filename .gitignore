@@ -3,3 +3,5 @@ __pycache__/
 /secrets.yaml
 device*.yaml
 /ci-example.yaml
+tests/cpp/build/
+.pytest_cache/
