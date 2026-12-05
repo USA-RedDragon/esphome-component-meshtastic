@@ -17,6 +17,11 @@ permissions:
 env:
   # renovate: datasource=pypi versioning=pep440 depName=esphome
   ESPHOME_VERSION: 2026.11.2
+  # Ubuntu 24.04 packages Mbed TLS 2.28, which neither backend supports, so the crypto tests build these.
+  MBEDTLS_LEGACY_VERSION: 3.6.8
+  MBEDTLS_LEGACY_SHA256: bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+  MBEDTLS_PSA_VERSION: 4.3.0
+  MBEDTLS_PSA_SHA256: 1c87cba094cb40f097ebe0eba440a74939b71dab4e1d0d566bc90749ff381d18
 
 jobs:
   lint:
@@ -36,6 +41,41 @@ jobs:
         run: pip install 'ruff==0.11.6' 'clang-format==23.1.1'
 
       - run: make lint
+
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: pip install "esphome==${ESPHOME_VERSION}" 'pytest==9.1.1'
+
+      - name: Cache Mbed TLS
+        id: mbedtls
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/mbedtls
+          key: mbedtls-${{ env.MBEDTLS_LEGACY_VERSION }}-${{ env.MBEDTLS_PSA_VERSION }}-${{ hashFiles('tests/cpp/build_mbedtls.sh') }}
+
+      - name: Build Mbed TLS
+        if: steps.mbedtls.outputs.cache-hit != 'true'
+        run: |
+          tests/cpp/build_mbedtls.sh "${MBEDTLS_LEGACY_VERSION}" "${MBEDTLS_LEGACY_SHA256}" "$HOME/mbedtls/legacy"
+          tests/cpp/build_mbedtls.sh "${MBEDTLS_PSA_VERSION}" "${MBEDTLS_PSA_SHA256}" "$HOME/mbedtls/psa"
+
+      - name: Run tests
+        run: |
+          make test REQUIRE_CRYPTO=1 \
+            LEGACY_INC="-I$HOME/mbedtls/legacy/include" LEGACY_LIB="-L$HOME/mbedtls/legacy/lib -lmbedcrypto" \
+            PSA_INC="-I$HOME/mbedtls/psa/include" PSA_LIB="-L$HOME/mbedtls/psa/lib -ltfpsacrypto"
 
   validate:
     runs-on: ubuntu-24.04
