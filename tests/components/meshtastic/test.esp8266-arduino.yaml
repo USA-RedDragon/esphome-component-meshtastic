@@ -48,8 +48,8 @@ meshtastic:
     on_text:
       - logger.log:
           format: "Text from !%08x (ch %s): %s"
-          args: ['from', 'channel.c_str()', 'text.c_str()']
+          args: ['(unsigned) from', 'channel.c_str()', 'text.c_str()']
     on_position:
       - logger.log:
           format: "Position !%08x: %.6f, %.6f"
-          args: ['from', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7']
+          args: ['(unsigned) from', 'position.latitude_i * 1e-7', 'position.longitude_i * 1e-7']
