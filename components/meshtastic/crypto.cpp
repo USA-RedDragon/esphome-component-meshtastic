@@ -130,18 +130,26 @@ bool aes_ctr(const uint8_t *key, size_t key_len, const uint8_t iv[16], const uin
   if (info == nullptr)
     return false;
 
-  // mbedtls_cipher_crypt may write back the updated counter, so copy the IV.
-  uint8_t iv_copy[16];
-  memcpy(iv_copy, iv, sizeof(iv_copy));
-
   mbedtls_cipher_context_t ctx;
   mbedtls_cipher_init(&ctx);
-  size_t olen = 0;
   bool ok = mbedtls_cipher_setup(&ctx, info) == 0 &&
             mbedtls_cipher_setkey(&ctx, key, (int) (key_len * 8), MBEDTLS_ENCRYPT) == 0 &&
-            mbedtls_cipher_crypt(&ctx, iv_copy, sizeof(iv_copy), in, len, out, &olen) == 0;
+            mbedtls_cipher_set_iv(&ctx, iv, 16) == 0 && mbedtls_cipher_reset(&ctx) == 0;
+  // mbedtls_cipher_update rejects in == out unless the length is a whole number of blocks, so every chunk
+  // goes through a bounce buffer; the CTR keystream state carries over between update calls.
+  uint8_t chunk[64];
+  size_t done = 0;
+  while (ok && done < len) {
+    const size_t n = len - done < sizeof(chunk) ? len - done : sizeof(chunk);
+    memcpy(chunk, in + done, n);
+    size_t olen = 0;
+    ok = mbedtls_cipher_update(&ctx, chunk, n, out + done, &olen) == 0 && olen == n;
+    done += n;
+  }
+  size_t flen = 0;
+  ok = ok && mbedtls_cipher_finish(&ctx, chunk, &flen) == 0 && flen == 0;
   mbedtls_cipher_free(&ctx);
-  return ok && olen == len;
+  return ok;
 
 #elif defined(MESHTASTIC_AES_BEARSSL)
   br_aes_ct_ctr_keys kc;
