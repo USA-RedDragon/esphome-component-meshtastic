@@ -9,6 +9,7 @@
 #include "remote_hardware.pb.h"
 #include "pb_decode.h"
 #include "pb_encode.h"
+#include <cinttypes>
 #include <ctime>
 #include <cmath>
 #include <cstdio>
@@ -345,7 +346,7 @@ void Meshtastic::setup() {
     this->node_num_ = ((uint32_t) mac[2] << 24) | ((uint32_t) mac[3] << 16) | ((uint32_t) mac[4] << 8) | mac[5];
   }
   if (this->short_name_.empty())
-    this->short_name_ = str_snprintf("%04x", 4, this->node_num_ & 0xFFFF);
+    this->short_name_ = str_snprintf("%04" PRIx32, 4, this->node_num_ & 0xFFFF);
   if (this->long_name_.empty())
     this->long_name_ = "Meshtastic " + this->short_name_;
 
@@ -377,7 +378,7 @@ void Meshtastic::setup() {
 
 #ifdef USE_TEXT_SENSOR
   if (this->node_id_text_sensor_ != nullptr)
-    this->node_id_text_sensor_->publish_state(str_snprintf("!%08x", 9, this->node_num_));
+    this->node_id_text_sensor_->publish_state(str_snprintf("!%08" PRIx32, 9, this->node_num_));
 #endif
 #ifdef USE_SENSOR
   this->set_interval(30000, [this]() { this->publish_stats_(); });
@@ -413,7 +414,8 @@ void Meshtastic::publish_stats_() {
 
 void Meshtastic::dump_config() {
   ESP_LOGCONFIG(TAG, "Meshtastic:");
-  ESP_LOGCONFIG(TAG, "  Node: !%08x \"%s\" (%s)", this->node_num_, this->long_name_.c_str(), this->short_name_.c_str());
+  ESP_LOGCONFIG(TAG, "  Node: !%08" PRIx32 " \"%s\" (%s)", this->node_num_, this->long_name_.c_str(),
+                this->short_name_.c_str());
   ESP_LOGCONFIG(TAG, "  Role: %s  Hop limit: %u", role_name(this->role_), this->hop_limit_);
   if (role_is_deprecated(this->role_))
     ESP_LOGW(TAG, "Configured role '%s' is deprecated", role_name(this->role_));
@@ -538,7 +540,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
         }
         this->nodedb_dirty_ = true;
       }
-      ESP_LOGD(TAG, "  node !%08x \"%s\" (%s) %s", h.from, user.long_name, user.short_name,
+      ESP_LOGD(TAG, "  node !%08" PRIx32 " \"%s\" (%s) %s", h.from, user.long_name, user.short_name,
                node == nullptr ? "(db off)" : (node_is_new ? "NEW" : "updated"));
       for (auto *t : this->on_nodeinfo_triggers_)
         t->trigger(h.from, channel_name, user, rssi, snr);
@@ -546,12 +548,13 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
         this->flush_pending_dms_(h.from);
       if (data.want_response && h.to == this->node_num_) {
         const int ridx = this->find_channel_index_(channel_name);
-        ESP_LOGD(TAG, "  NodeInfo requested by !%08x; replying", h.from);
+        ESP_LOGD(TAG, "  NodeInfo requested by !%08" PRIx32 "; replying", h.from);
         this->send_our_node_info_(h.from, ridx < 0 ? 0 : ridx, false);
       }
     }
   } else if (node != nullptr && node_is_new) {
-    ESP_LOGD(TAG, "  node !%08x heard (awaiting NodeInfo) [%u known]", h.from, (unsigned) this->nodedb_.size());
+    ESP_LOGD(TAG, "  node !%08" PRIx32 " heard (awaiting NodeInfo) [%u known]", h.from,
+             (unsigned) this->nodedb_.size());
   }
 
   if (data.portnum == meshtastic_PortNum_POSITION_APP && h.from != 0 && h.from != this->node_num_) {
@@ -570,8 +573,8 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
       }
       const double lat = pos.latitude_i * 1e-7;
       const double lon = pos.longitude_i * 1e-7;
-      ESP_LOGD(TAG, "  position !%08x %.6f, %.6f alt=%dm prec=%ubits", h.from, lat, lon, (int) pos.altitude,
-               pos.precision_bits);
+      ESP_LOGD(TAG, "  position !%08" PRIx32 " %.6f, %.6f alt=%dm prec=%" PRIu32 "bits", h.from, lat, lon,
+               (int) pos.altitude, pos.precision_bits);
       for (auto *t : this->on_position_triggers_)
         t->trigger(h.from, channel_name, pos, rssi, snr);
       if (data.want_response && h.to == this->node_num_) {
@@ -586,7 +589,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
           uint8_t rbuf[meshtastic_Position_size];
           pb_ostream_t ros = pb_ostream_from_buffer(rbuf, sizeof(rbuf));
           if (pb_encode(&ros, meshtastic_Position_fields, &reply)) {
-            ESP_LOGD(TAG, "  position requested by !%08x; replying", h.from);
+            ESP_LOGD(TAG, "  position requested by !%08" PRIx32 "; replying", h.from);
             this->send_data_(meshtastic_PortNum_POSITION_APP, rbuf, ros.bytes_written, h.from, ridx, false, h.id);
           }
         } else {
@@ -607,15 +610,15 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
             node->has_device_metrics = true;
             node->device_metrics = dm;
           }
-          ESP_LOGD(TAG, "  telemetry !%08x batt=%u%% %.2fV chUtil=%.1f%% airTx=%.1f%%", h.from, dm.battery_level,
-                   dm.voltage, dm.channel_utilization, dm.air_util_tx);
+          ESP_LOGD(TAG, "  telemetry !%08" PRIx32 " batt=%" PRIu32 "%% %.2fV chUtil=%.1f%% airTx=%.1f%%", h.from,
+                   dm.battery_level, dm.voltage, dm.channel_utilization, dm.air_util_tx);
           for (auto *t : this->on_telemetry_triggers_)
             t->trigger(h.from, channel_name, dm, rssi, snr);
           break;
         }
         case meshtastic_Telemetry_environment_metrics_tag: {
           const meshtastic_EnvironmentMetrics &em = tel.variant.environment_metrics;
-          ESP_LOGD(TAG, "  env telemetry !%08x temp=%.1f hum=%.0f%% press=%.1f", h.from,
+          ESP_LOGD(TAG, "  env telemetry !%08" PRIx32 " temp=%.1f hum=%.0f%% press=%.1f", h.from,
                    em.has_temperature ? em.temperature : NAN, em.has_relative_humidity ? em.relative_humidity : NAN,
                    em.has_barometric_pressure ? em.barometric_pressure : NAN);
           for (auto *t : this->on_environment_triggers_)
@@ -623,31 +626,31 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
           break;
         }
         case meshtastic_Telemetry_air_quality_metrics_tag: {
-          ESP_LOGD(TAG, "  air-quality telemetry !%08x", h.from);
+          ESP_LOGD(TAG, "  air-quality telemetry !%08" PRIx32, h.from);
           for (auto *t : this->on_air_quality_triggers_)
             t->trigger(h.from, channel_name, tel.variant.air_quality_metrics, rssi, snr);
           break;
         }
         case meshtastic_Telemetry_power_metrics_tag: {
-          ESP_LOGD(TAG, "  power telemetry !%08x", h.from);
+          ESP_LOGD(TAG, "  power telemetry !%08" PRIx32, h.from);
           for (auto *t : this->on_power_triggers_)
             t->trigger(h.from, channel_name, tel.variant.power_metrics, rssi, snr);
           break;
         }
         case meshtastic_Telemetry_local_stats_tag: {
-          ESP_LOGD(TAG, "  local-stats telemetry !%08x", h.from);
+          ESP_LOGD(TAG, "  local-stats telemetry !%08" PRIx32, h.from);
           for (auto *t : this->on_local_stats_triggers_)
             t->trigger(h.from, channel_name, tel.variant.local_stats, rssi, snr);
           break;
         }
         case meshtastic_Telemetry_health_metrics_tag: {
-          ESP_LOGD(TAG, "  health telemetry !%08x", h.from);
+          ESP_LOGD(TAG, "  health telemetry !%08" PRIx32, h.from);
           for (auto *t : this->on_health_triggers_)
             t->trigger(h.from, channel_name, tel.variant.health_metrics, rssi, snr);
           break;
         }
         default:
-          ESP_LOGD(TAG, "  telemetry !%08x variant=%d (unhandled)", h.from, (int) tel.which_variant);
+          ESP_LOGD(TAG, "  telemetry !%08" PRIx32 " variant=%d (unhandled)", h.from, (int) tel.which_variant);
           break;
       }
       if (data.want_response && h.to == this->node_num_) {
@@ -661,7 +664,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
           uint8_t rbuf[meshtastic_Telemetry_size];
           pb_ostream_t ros = pb_ostream_from_buffer(rbuf, sizeof(rbuf));
           if (pb_encode(&ros, meshtastic_Telemetry_fields, &rt)) {
-            ESP_LOGD(TAG, "  telemetry requested by !%08x; replying", h.from);
+            ESP_LOGD(TAG, "  telemetry requested by !%08" PRIx32 "; replying", h.from);
             this->send_data_(meshtastic_PortNum_TELEMETRY_APP, rbuf, ros.bytes_written, h.from, ridx, false, h.id);
           }
         } else {
@@ -678,9 +681,10 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
     if (pb_decode(&rstream, meshtastic_Routing_fields, &routing) &&
         routing.which_variant == meshtastic_Routing_error_reason_tag) {
       if (routing.error_reason == meshtastic_Routing_Error_NONE)
-        ESP_LOGD(TAG, "  ACK from !%08x for id=0x%08x", h.from, data.request_id);
+        ESP_LOGD(TAG, "  ACK from !%08" PRIx32 " for id=0x%08" PRIx32, h.from, data.request_id);
       else
-        ESP_LOGD(TAG, "  NAK from !%08x for id=0x%08x error=%d", h.from, data.request_id, (int) routing.error_reason);
+        ESP_LOGD(TAG, "  NAK from !%08" PRIx32 " for id=0x%08" PRIx32 " error=%d", h.from, data.request_id,
+                 (int) routing.error_reason);
       this->clear_outstanding_(data.request_id);
     }
   }
@@ -704,7 +708,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
       uint8_t rbuf[meshtastic_RouteDiscovery_size];
       pb_ostream_t ros = pb_ostream_from_buffer(rbuf, sizeof(rbuf));
       if (pb_encode(&ros, meshtastic_RouteDiscovery_fields, &rd)) {
-        ESP_LOGD(TAG, "  traceroute requested by !%08x; replying", h.from);
+        ESP_LOGD(TAG, "  traceroute requested by !%08" PRIx32 "; replying", h.from);
         this->send_data_(meshtastic_PortNum_TRACEROUTE_APP, rbuf, ros.bytes_written, h.from, ridx, false, h.id);
       }
     }
@@ -715,13 +719,13 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
     meshtastic_RouteDiscovery rd = meshtastic_RouteDiscovery_init_zero;
     pb_istream_t rs = pb_istream_from_buffer(data.payload.bytes, data.payload.size);
     if (pb_decode(&rs, meshtastic_RouteDiscovery_fields, &rd)) {
-      ESP_LOGI(TAG, "Traceroute to !%08x: %u hops out, %u back", h.from, (unsigned) rd.route_count,
+      ESP_LOGI(TAG, "Traceroute to !%08" PRIx32 ": %u hops out, %u back", h.from, (unsigned) rd.route_count,
                (unsigned) rd.route_back_count);
       for (pb_size_t i = 0; i < rd.route_count; i++)
-        ESP_LOGI(TAG, "  out[%u] !%08x snr=%.2f", (unsigned) i, rd.route[i],
+        ESP_LOGI(TAG, "  out[%u] !%08" PRIx32 " snr=%.2f", (unsigned) i, rd.route[i],
                  i < rd.snr_towards_count ? rd.snr_towards[i] / 4.0f : NAN);
       for (pb_size_t i = 0; i < rd.route_back_count; i++)
-        ESP_LOGI(TAG, "  back[%u] !%08x snr=%.2f", (unsigned) i, rd.route_back[i],
+        ESP_LOGI(TAG, "  back[%u] !%08" PRIx32 " snr=%.2f", (unsigned) i, rd.route_back[i],
                  i < rd.snr_back_count ? rd.snr_back[i] / 4.0f : NAN);
       for (auto *t : this->on_traceroute_response_triggers_)
         t->trigger(h.from, channel_name, rd, rssi, snr);
@@ -730,7 +734,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
 
   // Remote admin is not supported: never act on AdminMessage; deny directed requests, never crash (P7).
   if (data.portnum == meshtastic_PortNum_ADMIN_APP && h.from != 0 && h.from != this->node_num_) {
-    ESP_LOGW(TAG, "  admin request from !%08x denied (remote admin not supported)", h.from);
+    ESP_LOGW(TAG, "  admin request from !%08" PRIx32 " denied (remote admin not supported)", h.from);
     if (data.want_response && h.to == this->node_num_) {
       int ridx = this->find_channel_index_(channel_name);
       if (ridx < 0)
@@ -743,7 +747,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
     meshtastic_NeighborInfo ni = meshtastic_NeighborInfo_init_zero;
     pb_istream_t ns = pb_istream_from_buffer(data.payload.bytes, data.payload.size);
     if (pb_decode(&ns, meshtastic_NeighborInfo_fields, &ni)) {
-      ESP_LOGD(TAG, "  neighborinfo !%08x (%u neighbors)", h.from, (unsigned) ni.neighbors_count);
+      ESP_LOGD(TAG, "  neighborinfo !%08" PRIx32 " (%u neighbors)", h.from, (unsigned) ni.neighbors_count);
       for (auto *t : this->on_neighbor_info_triggers_)
         t->trigger(h.from, channel_name, ni, rssi, snr);
     }
@@ -753,7 +757,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
     meshtastic_Waypoint wp = meshtastic_Waypoint_init_zero;
     pb_istream_t ws = pb_istream_from_buffer(data.payload.bytes, data.payload.size);
     if (pb_decode(&ws, meshtastic_Waypoint_fields, &wp)) {
-      ESP_LOGD(TAG, "  waypoint !%08x id=%u \"%s\"", h.from, wp.id, wp.name);
+      ESP_LOGD(TAG, "  waypoint !%08" PRIx32 " id=%" PRIu32 " \"%s\"", h.from, wp.id, wp.name);
       for (auto *t : this->on_waypoint_triggers_)
         t->trigger(h.from, channel_name, wp, rssi, snr);
     }
@@ -763,7 +767,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
   // configured channel; otherwise denied
   if (data.portnum == meshtastic_PortNum_REMOTE_HARDWARE_APP && h.from != 0 && h.from != this->node_num_) {
     if (!this->handle_remote_hardware_(data, h, channel_name)) {
-      ESP_LOGW(TAG, "  remote-hardware request from !%08x denied", h.from);
+      ESP_LOGW(TAG, "  remote-hardware request from !%08" PRIx32 " denied", h.from);
       if (data.want_response && h.to == this->node_num_) {
         int ridx = this->find_channel_index_(channel_name);
         if (ridx < 0)
@@ -775,7 +779,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
 
   if (data.portnum == meshtastic_PortNum_DETECTION_SENSOR_APP && h.from != 0 && h.from != this->node_num_) {
     std::string text((const char *) data.payload.bytes, data.payload.size);
-    ESP_LOGD(TAG, "  detection !%08x: %s", h.from, text.c_str());
+    ESP_LOGD(TAG, "  detection !%08" PRIx32 ": %s", h.from, text.c_str());
     for (auto *t : this->on_detection_triggers_)
       t->trigger(h.from, channel_name, text, rssi, snr);
   }
@@ -818,7 +822,7 @@ void Meshtastic::dispatch_decoded_(const meshtastic_Data &data, const PacketHead
   // Compressed text (unishox2) is rare on-air (mainline firmware no longer auto-compresses). We don't carry
   // the unishox2 codec, so surface it rather than silently dropping
   if (data.portnum == meshtastic_PortNum_TEXT_MESSAGE_COMPRESSED_APP)
-    ESP_LOGW(TAG, "  compressed text from !%08x not decoded (unishox2 unsupported)", h.from);
+    ESP_LOGW(TAG, "  compressed text from !%08" PRIx32 " not decoded (unishox2 unsupported)", h.from);
 }
 
 void Meshtastic::handle_rx(const std::vector<uint8_t> &packet, float rssi, float snr) {
@@ -827,8 +831,10 @@ void Meshtastic::handle_rx(const std::vector<uint8_t> &packet, float rssi, float
     ESP_LOGW(TAG, "Dropping runt packet: %zu bytes", packet.size());
     return;
   }
-  ESP_LOGD(TAG, "RX %zuB rssi=%.0f snr=%.1f from=!%08x to=!%08x id=0x%08x ch=0x%02x hop=%u/%u%s%s", packet.size(), rssi,
-           snr, h.from, h.to, h.id, h.channel, h.hop_limit, h.hop_start, h.want_ack ? " ack" : "",
+  ESP_LOGD(TAG,
+           "RX %zuB rssi=%.0f snr=%.1f from=!%08" PRIx32 " to=!%08" PRIx32 " id=0x%08" PRIx32
+           " ch=0x%02x hop=%u/%u%s%s",
+           packet.size(), rssi, snr, h.from, h.to, h.id, h.channel, h.hop_limit, h.hop_start, h.want_ack ? " ack" : "",
            h.via_mqtt ? " mqtt" : "");
   this->rx_packets_++;
   this->last_rx_ms_ = millis();
@@ -854,7 +860,7 @@ void Meshtastic::handle_rx(const std::vector<uint8_t> &packet, float rssi, float
     if (peer != nullptr && peer->has_user && peer->user.public_key.size == 32) {
       meshtastic_Data data = meshtastic_Data_init_zero;
       if (this->pkc_decode_(h, cipher, cipher_len, peer->user.public_key.bytes, &data)) {
-        ESP_LOGD(TAG, "  PKC DM from !%08x: portnum=%d payload=%uB", h.from, (int) data.portnum,
+        ESP_LOGD(TAG, "  PKC DM from !%08" PRIx32 ": portnum=%d payload=%uB", h.from, (int) data.portnum,
                  (unsigned) data.payload.size);
         this->dispatch_decoded_(data, h, "", rssi, snr);
         // A want_ack DM addressed to us needs an ACK back, sent over PKC (channel acks don't apply here).
@@ -865,17 +871,18 @@ void Meshtastic::handle_rx(const std::vector<uint8_t> &packet, float rssi, float
           uint8_t rbuf[meshtastic_Routing_size];
           pb_ostream_t ros = pb_ostream_from_buffer(rbuf, sizeof(rbuf));
           if (pb_encode(&ros, meshtastic_Routing_fields, &routing)) {
-            ESP_LOGD(TAG, "  ACK (PKC) to=!%08x for id=0x%08x", h.from, h.id);
+            ESP_LOGD(TAG, "  ACK (PKC) to=!%08" PRIx32 " for id=0x%08" PRIx32, h.from, h.id);
             this->send_dm_(h.from, meshtastic_PortNum_ROUTING_APP, rbuf, ros.bytes_written, false, h.id);
           }
         }
         return;
       }
-      ESP_LOGD(TAG, "  PKC DM from !%08x failed to decrypt", h.from);
+      ESP_LOGD(TAG, "  PKC DM from !%08" PRIx32 " failed to decrypt", h.from);
       this->decode_failed_++;
       return;
     } else {
-      ESP_LOGD(TAG, "  PKC DM from !%08x but its public key is unknown; buffering + requesting NodeInfo", h.from);
+      ESP_LOGD(TAG, "  PKC DM from !%08" PRIx32 " but its public key is unknown; buffering + requesting NodeInfo",
+               h.from);
       this->queue_pending_rx_(h.from, packet, rssi, snr);
       this->request_node_info_(h.from);
       return;
@@ -945,7 +952,7 @@ void Meshtastic::maybe_relay_(const std::vector<uint8_t> &packet, const PacketHe
   serialize_header(rh, tx.data());
 
   const uint32_t delay = rebroadcast_delay_ms(this->role_, snr);
-  ESP_LOGD(TAG, "  relaying in %ums (hop %u->%u)", delay, h.hop_limit, rh.hop_limit);
+  ESP_LOGD(TAG, "  relaying in %" PRIu32 "ms (hop %u->%u)", delay, h.hop_limit, rh.hop_limit);
   this->relayed_packets_++;
   this->set_timeout(delay, [this, tx]() { this->transmit_(tx); });
 }
@@ -1002,7 +1009,7 @@ void Meshtastic::relay_traceroute_(const PacketHeader &h, const meshtastic_Data 
   serialize_header(rh, tx.data());
 
   const uint32_t delay = rebroadcast_delay_ms(this->role_, snr);
-  ESP_LOGD(TAG, "  relaying traceroute%s in %ums (hop %u->%u)", appended ? " (+self)" : "", delay, h.hop_limit,
+  ESP_LOGD(TAG, "  relaying traceroute%s in %" PRIu32 "ms (hop %u->%u)", appended ? " (+self)" : "", delay, h.hop_limit,
            rh.hop_limit);
   this->relayed_packets_++;
   this->set_timeout(delay, [this, tx]() { this->transmit_(tx); });
@@ -1068,7 +1075,8 @@ void Meshtastic::send_data_(uint32_t portnum, const uint8_t *payload, size_t pay
   serialize_header(h, packet.data());
 
   this->dedup_.is_duplicate(this->node_num_, id, millis());  // remember our own packet
-  ESP_LOGD(TAG, "TX portnum=%u to=!%08x id=0x%08x %uB", portnum, dest, id, (unsigned) packet.size());
+  ESP_LOGD(TAG, "TX portnum=%" PRIu32 " to=!%08" PRIx32 " id=0x%08" PRIx32 " %uB", portnum, dest, id,
+           (unsigned) packet.size());
   this->transmit_(packet);
   if (want_ack)
     this->track_want_ack_(id, packet);
@@ -1089,7 +1097,7 @@ void Meshtastic::send_routing_error_(uint32_t to, uint32_t request_id, size_t ch
     ESP_LOGW(TAG, "Routing encode failed");
     return;
   }
-  ESP_LOGD(TAG, "Routing to=!%08x for id=0x%08x error=%d", to, request_id, error);
+  ESP_LOGD(TAG, "Routing to=!%08" PRIx32 " for id=0x%08" PRIx32 " error=%" PRId32, to, request_id, error);
   this->send_data_(meshtastic_PortNum_ROUTING_APP, buf, os.bytes_written, to, channel_idx, false, request_id);
 }
 
@@ -1113,7 +1121,7 @@ void Meshtastic::track_want_ack_(uint32_t id, const std::vector<uint8_t> &packet
 void Meshtastic::clear_outstanding_(uint32_t id) {
   for (size_t i = 0; i < this->outstanding_tx_.size(); i++) {
     if (this->outstanding_tx_[i].id == id) {
-      ESP_LOGD(TAG, "want_ack id=0x%08x confirmed", id);
+      ESP_LOGD(TAG, "want_ack id=0x%08" PRIx32 " confirmed", id);
       this->outstanding_tx_.erase(this->outstanding_tx_.begin() + i);
       return;
     }
@@ -1129,12 +1137,12 @@ void Meshtastic::service_retransmits_() {
       continue;
     }
     if (o.attempts >= MAX_RETX) {
-      ESP_LOGW(TAG, "want_ack id=0x%08x: no ack after %u retransmits, giving up", o.id, o.attempts);
+      ESP_LOGW(TAG, "want_ack id=0x%08" PRIx32 ": no ack after %u retransmits, giving up", o.id, o.attempts);
       this->outstanding_tx_.erase(this->outstanding_tx_.begin() + i);
       continue;
     }
     o.attempts++;
-    ESP_LOGD(TAG, "want_ack id=0x%08x: retransmit %u/%u", o.id, o.attempts, MAX_RETX);
+    ESP_LOGD(TAG, "want_ack id=0x%08" PRIx32 ": retransmit %u/%u", o.id, o.attempts, MAX_RETX);
     this->transmit_(o.packet);
     o.next_ms = now + RETX_BASE_MS * o.attempts;
     i++;
@@ -1269,7 +1277,7 @@ bool Meshtastic::handle_remote_hardware_(const meshtastic_Data &data, const Pack
   meshtastic_HardwareMessage msg = meshtastic_HardwareMessage_init_zero;
   pb_istream_t s = pb_istream_from_buffer(data.payload.bytes, data.payload.size);
   if (!pb_decode(&s, meshtastic_HardwareMessage_fields, &msg)) {
-    ESP_LOGW(TAG, "  remote-hw: bad HardwareMessage from !%08x", h.from);
+    ESP_LOGW(TAG, "  remote-hw: bad HardwareMessage from !%08" PRIx32, h.from);
     return true;
   }
   const int idx = this->find_channel_index_(channel_name);
@@ -1280,7 +1288,7 @@ bool Meshtastic::handle_remote_hardware_(const meshtastic_Data &data, const Pack
         if (p.sw == nullptr || !((msg.gpio_mask >> p.bit) & 1ULL))
           continue;
         const bool on = (msg.gpio_value >> p.bit) & 1ULL;
-        ESP_LOGD(TAG, "  remote-hw WRITE bit %u=%d from !%08x", p.bit, on, h.from);
+        ESP_LOGD(TAG, "  remote-hw WRITE bit %u=%d from !%08" PRIx32, p.bit, on, h.from);
         if (on)
           p.sw->turn_on();
         else
@@ -1302,7 +1310,7 @@ bool Meshtastic::handle_remote_hardware_(const meshtastic_Data &data, const Pack
     }
     case meshtastic_HardwareMessage_Type_WATCH_GPIOS: {
       this->remote_hw_watch_mask_ = msg.gpio_mask;
-      ESP_LOGD(TAG, "  remote-hw WATCH mask=0x%llx from !%08x", (unsigned long long) msg.gpio_mask, h.from);
+      ESP_LOGD(TAG, "  remote-hw WATCH mask=0x%llx from !%08" PRIx32, (unsigned long long) msg.gpio_mask, h.from);
       return true;
     }
     default:
@@ -1347,7 +1355,7 @@ void Meshtastic::send_dm_(uint32_t dest, uint32_t portnum, const uint8_t *payloa
                           uint32_t request_id) {
   meshtastic_NodeInfoLite *peer = this->nodedb_.find(dest);
   if (peer == nullptr || !peer->has_user || peer->user.public_key.size != 32) {
-    ESP_LOGW(TAG, "send_dm: no public key for !%08x", dest);
+    ESP_LOGW(TAG, "send_dm: no public key for !%08" PRIx32, dest);
     return;
   }
   meshtastic_Data data = meshtastic_Data_init_zero;
@@ -1401,7 +1409,7 @@ void Meshtastic::send_dm_(uint32_t dest, uint32_t portnum, const uint8_t *payloa
   serialize_header(hh, packet.data());
 
   this->dedup_.is_duplicate(this->node_num_, id, millis());  // remember our own packet
-  ESP_LOGD(TAG, "TX PKC DM to=!%08x id=0x%08x %uB", dest, id, (unsigned) packet.size());
+  ESP_LOGD(TAG, "TX PKC DM to=!%08" PRIx32 " id=0x%08" PRIx32 " %uB", dest, id, (unsigned) packet.size());
   this->transmit_(packet);
   if (want_ack)
     this->track_want_ack_(id, packet);
@@ -1409,7 +1417,7 @@ void Meshtastic::send_dm_(uint32_t dest, uint32_t portnum, const uint8_t *payloa
 
 void Meshtastic::send_our_node_info_(uint32_t dest, size_t channel_idx, bool want_response) {
   meshtastic_User user = meshtastic_User_init_zero;
-  snprintf(user.id, sizeof(user.id), "!%08x", this->node_num_);
+  snprintf(user.id, sizeof(user.id), "!%08" PRIx32, this->node_num_);
   strncpy(user.long_name, this->long_name_.c_str(), sizeof(user.long_name) - 1);
   strncpy(user.short_name, this->short_name_.c_str(), sizeof(user.short_name) - 1);
   user.hw_model = (meshtastic_HardwareModel) this->hw_model_;
@@ -1428,7 +1436,7 @@ void Meshtastic::send_our_node_info_(uint32_t dest, size_t channel_idx, bool wan
 }
 
 void Meshtastic::request_node_info_(uint32_t dest) {
-  ESP_LOGD(TAG, "Requesting NodeInfo from !%08x", dest);
+  ESP_LOGD(TAG, "Requesting NodeInfo from !%08" PRIx32, dest);
   this->send_our_node_info_(dest, 0, true);
 }
 
@@ -1464,7 +1472,7 @@ void Meshtastic::queue_pending_dm_(uint32_t dest, const std::string &text, bool 
   dm.text = text;
   dm.want_ack = want_ack;
   this->pending_dms_.push_back(std::move(dm));
-  ESP_LOGD(TAG, "Queued DM for !%08x (awaiting its public key)", dest);
+  ESP_LOGD(TAG, "Queued DM for !%08" PRIx32 " (awaiting its public key)", dest);
 }
 
 void Meshtastic::queue_pending_rx_(uint32_t from, const std::vector<uint8_t> &packet, float rssi, float snr) {
@@ -1478,7 +1486,7 @@ void Meshtastic::queue_pending_rx_(uint32_t from, const std::vector<uint8_t> &pa
   dm.rssi = rssi;
   dm.snr = snr;
   this->pending_dms_.push_back(std::move(dm));
-  ESP_LOGD(TAG, "Buffered an undecryptable DM from !%08x (awaiting its public key)", from);
+  ESP_LOGD(TAG, "Buffered an undecryptable DM from !%08" PRIx32 " (awaiting its public key)", from);
 }
 
 void Meshtastic::flush_pending_dms_(uint32_t learned_node) {
@@ -1499,7 +1507,7 @@ void Meshtastic::flush_pending_dms_(uint32_t learned_node) {
     const PendingDm dm = std::move(this->pending_dms_[i]);
     this->pending_dms_.erase(this->pending_dms_.begin() + i);
     if (!dm.is_rx) {
-      ESP_LOGD(TAG, "Sending queued DM to !%08x", dm.peer);
+      ESP_LOGD(TAG, "Sending queued DM to !%08" PRIx32, dm.peer);
       this->send_dm_(dm.peer, meshtastic_PortNum_TEXT_MESSAGE_APP, (const uint8_t *) dm.text.data(), dm.text.size(),
                      dm.want_ack, 0);
     } else if (have_key) {
@@ -1509,7 +1517,7 @@ void Meshtastic::flush_pending_dms_(uint32_t learned_node) {
         const size_t cipher_len = dm.packet.size() - MESHTASTIC_HEADER_LEN;
         meshtastic_Data data = meshtastic_Data_init_zero;
         if (this->pkc_decode_(h, cipher, cipher_len, peer_key, &data)) {
-          ESP_LOGD(TAG, "  decoded buffered DM from !%08x: portnum=%d", h.from, (int) data.portnum);
+          ESP_LOGD(TAG, "  decoded buffered DM from !%08" PRIx32 ": portnum=%d", h.from, (int) data.portnum);
           this->dispatch_decoded_(data, h, "", dm.rssi, dm.snr);
         }
       }
@@ -1522,7 +1530,7 @@ void Meshtastic::expire_pending_dms_() {
   const uint32_t now = millis();
   for (size_t i = 0; i < this->pending_dms_.size();) {
     if (now - this->pending_dms_[i].queued_at > TIMEOUT_MS) {
-      ESP_LOGW(TAG, "Dropping queued DM %s !%08x (no public key after %us)",
+      ESP_LOGW(TAG, "Dropping queued DM %s !%08" PRIx32 " (no public key after %us)",
                this->pending_dms_[i].is_rx ? "from" : "to", this->pending_dms_[i].peer, (unsigned) (TIMEOUT_MS / 1000));
       this->pending_dms_.erase(this->pending_dms_.begin() + i);
     } else {
@@ -1581,7 +1589,7 @@ void Meshtastic::send_position(double latitude, double longitude, int32_t altitu
     ESP_LOGW(TAG, "Position encode failed");
     return;
   }
-  ESP_LOGD(TAG, "TX position %.6f, %.6f (prec=%ubits)", latitude, longitude, precision_bits);
+  ESP_LOGD(TAG, "TX position %.6f, %.6f (prec=%" PRIu32 "bits)", latitude, longitude, precision_bits);
   this->send_data_(meshtastic_PortNum_POSITION_APP, buf, os.bytes_written, MESHTASTIC_BROADCAST_ADDR, idx, want_ack);
 }
 
@@ -1673,7 +1681,7 @@ void Meshtastic::send_traceroute(uint32_t dest, const std::string &channel, bool
     ESP_LOGW(TAG, "RouteDiscovery encode failed");
     return;
   }
-  ESP_LOGD(TAG, "TX traceroute to !%08x", dest);
+  ESP_LOGD(TAG, "TX traceroute to !%08" PRIx32, dest);
   this->send_data_(meshtastic_PortNum_TRACEROUTE_APP, buf, os.bytes_written, dest, idx, want_ack, 0, true);
 }
 
@@ -1813,7 +1821,7 @@ void Meshtastic::loop() {
 #ifdef USE_MQTT
 std::string Meshtastic::mqtt_topic_(const char *kind, const std::string &channel_name) const {
   char node[12];
-  snprintf(node, sizeof(node), "!%08x", this->node_num_);
+  snprintf(node, sizeof(node), "!%08" PRIx32, this->node_num_);
   return this->mqtt_root_topic_ + "/" + this->mqtt_region_ + "/2/" + kind + "/" + channel_name + "/" + node;
 }
 
@@ -1869,7 +1877,7 @@ void Meshtastic::mqtt_uplink_(const std::vector<uint8_t> &frame, const PacketHea
     mp.rx_rssi = (int32_t) rssi;
     mp.rx_snr = snr;
     char gw[12];
-    snprintf(gw, sizeof(gw), "!%08x", this->node_num_);
+    snprintf(gw, sizeof(gw), "!%08" PRIx32, this->node_num_);
     std::string chan = ch.name;
     std::string gws = gw;
     meshtastic_ServiceEnvelope env = meshtastic_ServiceEnvelope_init_zero;
@@ -1920,7 +1928,7 @@ void Meshtastic::mqtt_uplink_(const std::vector<uint8_t> &frame, const PacketHea
     root["snr"] = snr;
     root["hop_start"] = hh.hop_start;
     char sender[12];
-    snprintf(sender, sizeof(sender), "!%08x", hh.from);
+    snprintf(sender, sizeof(sender), "!%08" PRIx32, hh.from);
     root["sender"] = sender;
     JsonObject payload = root["payload"].to<JsonObject>();
     pb_istream_t s = pb_istream_from_buffer(d.payload.bytes, d.payload.size);
@@ -2012,7 +2020,7 @@ void Meshtastic::mqtt_publish_map_() {
   memcpy(mp.decoded.payload.bytes, mrbuf, mos.bytes_written);
 
   char gw[12];
-  snprintf(gw, sizeof(gw), "!%08x", this->node_num_);
+  snprintf(gw, sizeof(gw), "!%08" PRIx32, this->node_num_);
   std::string gws = gw;
   std::string chan = this->channels_.empty() ? std::string() : this->channels_[0].name;
   meshtastic_ServiceEnvelope env = meshtastic_ServiceEnvelope_init_zero;
