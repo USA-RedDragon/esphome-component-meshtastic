@@ -114,8 +114,7 @@ bool NodeDbExtFlash::init(uint32_t owner, size_t record_size, size_t max_records
   }
 
   this->legacy_ = false;
-  if (!this->has_valid_)
-    this->scan_legacy_();
+  this->scan_legacy_();
 
   this->ready_ = true;
   if (this->has_valid_) {
@@ -143,7 +142,8 @@ bool NodeDbExtFlash::read_header_(uint32_t block, Header *h) {
   return this->read_header_at_(this->block_addr_(block), h) && h->count <= this->max_records_;
 }
 
-// Look for the newest block written under a different block layout (node_db_size changed).
+// Look for a block written under a different block layout (node_db_size changed) that is newer than the
+// current best one: after a layout change an old block can line up with the new grid by chance.
 bool NodeDbExtFlash::scan_legacy_() {
   const uint32_t region_end = this->offset_ + this->size_;
   bool found = false;
@@ -156,6 +156,8 @@ bool NodeDbExtFlash::scan_legacy_() {
     if ((uint64_t) sizeof(Header) + (uint64_t) h.count * this->record_size_ > region_end - addr)
       continue;
     if (found && h.seq <= best.seq)
+      continue;
+    if (this->has_valid_ && h.seq <= this->valid_seq_)
       continue;
     if (!this->verify_data_(addr, h))
       continue;
