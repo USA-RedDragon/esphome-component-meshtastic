@@ -16,7 +16,7 @@ permissions:
 
 env:
   # renovate: datasource=pypi versioning=pep440 depName=esphome
-  ESPHOME_VERSION: 2026.11.2
+  ESPHOME_VERSION: 2026.11.3
   # Ubuntu 24.04 packages Mbed TLS 2.28, which neither backend supports, so the crypto tests build these.
   MBEDTLS_LEGACY_VERSION: 3.6.8
   MBEDTLS_LEGACY_SHA256: bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
